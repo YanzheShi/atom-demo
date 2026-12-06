@@ -53,11 +53,16 @@
           <textarea id="homeInput" rows="2"
             placeholder="描述你想要的网页，例如：做一个待办清单，支持添加、勾选、删除和筛选"></textarea>
           <div class="home-box-foot">
-            <button class="icon-btn" id="homeAttachBtn" title="上传参考图或文本（也可拖拽 / 粘贴）">＋</button>
+            <button class="composer-plus" id="homeAttachBtn" title="上传参考图或文本（也可拖拽 / 粘贴）">+</button>
             <input type="file" id="homeFileInput" multiple hidden
                    accept="image/png,image/jpeg,image/gif,image/webp,.md,.txt,.json,.csv,.html,.css,.js,.yml,.yaml,.log">
-            <span class="home-hint">可拖入图片或 Ctrl+V 粘贴截图当参考</span>
-            <button class="home-send" id="homeSend">构建</button>
+            <span class="composer-hint">可拖入图片或 Ctrl+V 粘贴截图当参考</span>
+            <button class="composer-send" id="homeSend" title="构建" aria-label="构建">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M8 12.8V3.4M8 3.4L3.9 7.5M8 3.4l4.1 4.1" stroke="currentColor"
+                      stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
           </div>
         </div>
 
@@ -92,13 +97,20 @@
 
     <div class="composer">
       <div class="attach-strip" id="attachStrip" hidden></div>
-      <div class="composer-row">
-        <textarea id="promptInput" rows="1" placeholder="描述你想生成的网页；也可以拖图进来、或 Ctrl+V 粘贴截图..."></textarea>
-        <div class="composer-acts">
-          <button class="icon-btn" id="attachBtn" title="上传图片或文本（也可拖拽 / 粘贴）">＋</button>
+      <div class="composer-box">
+        <textarea id="promptInput" rows="1"
+          placeholder="描述你想生成的网页，也可以拖图进来或 Ctrl+V 粘贴截图"></textarea>
+        <div class="composer-foot">
+          <button class="composer-plus" id="attachBtn" title="上传图片或文本（也可拖拽 / 粘贴）">+</button>
           <input type="file" id="fileInput" multiple hidden
                  accept="image/png,image/jpeg,image/gif,image/webp,.md,.txt,.json,.csv,.html,.css,.js,.yml,.yaml,.log">
-          <button id="sendBtn">生成</button>
+          <span class="composer-hint">Enter 生成 · Shift + Enter 换行</span>
+          <button class="composer-send" id="sendBtn" title="生成" aria-label="生成">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 12.8V3.4M8 3.4L3.9 7.5M8 3.4l4.1 4.1" stroke="currentColor"
+                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
         </div>
       </div>
     </div>

@@ -149,24 +149,22 @@ input,textarea{font:inherit}
 .home-hero p{margin:0;color:var(--text-faint);font-size:13.5px}
 
 .home-box{
-  border:1px solid var(--line);border-radius:16px;background:#0d1320;padding:12px 12px 10px;
-  transition:border-color .15s,box-shadow .15s;
+  border:1px solid rgba(255,255,255,.085);border-radius:22px;
+  background:linear-gradient(180deg,#1a1b1f,#131417);
+  padding:16px 14px 12px;
+  box-shadow:0 14px 34px rgba(0,0,0,.28);
+  transition:border-color .18s,box-shadow .18s,background .18s;
 }
-.home-box:focus-within{border-color:#2f4a72;box-shadow:0 0 0 3px rgba(59,130,246,.08)}
-.home-box.dragging{border-color:rgba(59,130,246,.6);background:#0f1725}
+.home-box:focus-within{border-color:rgba(255,255,255,.16);box-shadow:0 14px 40px rgba(0,0,0,.36)}
+.home-box.dragging{border-color:#3b82f6;background:linear-gradient(180deg,rgba(59,130,246,.1),rgba(59,130,246,.04))}
 .home-box textarea{
-  width:100%;border:0;background:transparent;color:var(--text);outline:none;resize:none;
-  font-size:14.5px;line-height:1.65;max-height:180px;padding:2px 4px;
+  display:block;width:100%;border:0;background:transparent;color:var(--text);outline:none;resize:none;
+  font-size:15px;line-height:1.7;min-height:54px;max-height:200px;padding:2px 4px 8px;
 }
-.home-box textarea::placeholder{color:#48546b}
-.home-box-foot{display:flex;align-items:center;gap:8px;margin-top:8px}
-.home-box-foot .icon-btn{width:32px;height:32px;font-size:16px;border-radius:9px}
-.home-hint{margin-left:auto;color:#3f4b60;font-size:11px}
-.home-send{
-  height:32px;padding:0 18px;border-radius:9px;background:var(--accent);color:#fff;
-  font-size:13px;font-weight:500;
-}
-.home-send:hover{background:#2f74e6}
+.home-box textarea::placeholder{color:#6c7688}
+.home-box textarea::-webkit-scrollbar{width:6px}
+.home-box textarea::-webkit-scrollbar-thumb{background:rgba(255,255,255,.13);border-radius:3px}
+.home-box-foot{display:flex;align-items:center;gap:10px;margin-top:2px}
 .home-send:disabled{background:#1c2a3f;color:#6a7c96;cursor:not-allowed}
 
 .home-presets{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:16px 0 0}
@@ -341,27 +339,44 @@ details.stage .body{padding:0 12px 10px;font-size:12.5px;color:var(--text-dim);l
 .step.done{color:#6ea56e}
 .step.done i{background:var(--green)}
 
-/* composer */
-.composer{flex:none;display:flex;flex-direction:column;gap:8px;padding:10px 20px 16px;border-radius:12px;transition:background .15s}
-.composer.dragging{background:rgba(59,130,246,.07);outline:1px dashed rgba(59,130,246,.55);outline-offset:-6px}
-.composer-row{display:flex;gap:10px;align-items:flex-end}
+/* composer：工作页底部与首页共用同一套外观（对齐 atoms 的输入卡片） */
+.composer{flex:none;padding:10px 20px 18px}
+.composer .attach-strip{margin-bottom:8px}
+.composer-box{
+  border:1px solid rgba(255,255,255,.085);border-radius:22px;
+  background:linear-gradient(180deg,#1a1b1f,#131417);
+  padding:15px 14px 12px;
+  box-shadow:0 14px 34px rgba(0,0,0,.28);
+  transition:border-color .18s,box-shadow .18s,background .18s;
+}
+.composer-box:focus-within{border-color:rgba(255,255,255,.16);box-shadow:0 14px 40px rgba(0,0,0,.36)}
+.composer.dragging .composer-box{border-color:#3b82f6;background:linear-gradient(180deg,rgba(59,130,246,.1),rgba(59,130,246,.04))}
 .composer textarea{
-  flex:1;resize:none;min-height:44px;max-height:132px;padding:11px 13px;border-radius:11px;
-  border:1px solid var(--line);background:#0d1320;color:var(--text);outline:none;line-height:1.5;
+  display:block;width:100%;border:0;background:transparent;color:var(--text);outline:none;resize:none;
+  font-size:14.5px;line-height:1.7;min-height:52px;max-height:200px;padding:2px 4px 8px;
 }
-.composer textarea::placeholder{color:#48546b}
-.composer textarea:focus{border-color:#2f4a72;background:#0f1725}
-.composer-acts{display:flex;gap:8px;align-items:center}
-.composer button{
-  padding:11px 20px;border-radius:11px;background:var(--accent);color:#fff;font-weight:500;font-size:13.5px;
+.composer textarea::placeholder{color:#6c7688}
+.composer textarea::-webkit-scrollbar{width:6px}
+.composer textarea::-webkit-scrollbar-thumb{background:rgba(255,255,255,.13);border-radius:3px}
+.composer-foot{display:flex;align-items:center;gap:10px}
+.composer-plus{
+  flex:none;width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.13);
+  background:transparent;color:#d7dee9;font-size:19px;line-height:1;display:grid;place-items:center;
+  transition:background .15s,border-color .15s,color .15s;
 }
-.composer button:hover{background:#2f74e6}
-.composer button:disabled{background:#1c3f6e;color:#7f9dc4;cursor:not-allowed}
-.icon-btn{
-  width:44px;height:44px;padding:0;border-radius:11px;background:#0d1320;border:1px solid var(--line);
-  color:#7d8ba1;font-size:19px;line-height:1;display:flex;align-items:center;justify-content:center;
+.composer-plus:hover{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.24);color:#fff}
+.composer-hint{
+  margin-left:auto;color:#4d586d;font-size:11.5px;letter-spacing:.2px;
+  user-select:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
-.icon-btn:hover{background:#131c2b;color:#c2cddc;border-color:#2b3a52}
+.composer-send{
+  flex:none;width:36px;height:36px;border-radius:50%;border:0;
+  display:grid;place-items:center;background:#eceef3;color:#0a0b10;
+  transition:background .15s,transform .12s;
+}
+.composer-send:hover{background:#fff}
+.composer-send:active{transform:scale(.94)}
+.composer-send:disabled{background:#222936;color:#59637a;cursor:not-allowed;transform:none}
 
 /* 附件 chip */
 .attach-strip{display:flex;flex-wrap:wrap;gap:8px}

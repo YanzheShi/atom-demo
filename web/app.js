@@ -899,7 +899,7 @@
   function autoresize() {
     const el = $('promptInput');
     el.style.height = 'auto';
-    el.style.height = Math.min(el.scrollHeight, 132) + 'px';
+    el.style.height = Math.min(el.scrollHeight, 200) + 'px';
   }
 
   // ---------- 事件绑定：首页 / 工作页 ----------
@@ -927,7 +927,7 @@
   $('homeInput').addEventListener('input', () => {
     const el = $('homeInput');
     el.style.height = 'auto';
-    el.style.height = Math.min(el.scrollHeight, 180) + 'px';
+    el.style.height = Math.min(el.scrollHeight, 200) + 'px';
   });
   $('homeAttachBtn').onclick = () => $('homeFileInput').click();
   $('homeFileInput').onchange = (e) => { uploadFiles(e.target.files); e.target.value = ''; };
