@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from pathlib import Path
 
-from . import sessions, store
+from . import engine, sessions, store
 
 app = FastAPI(title="Atoms Demo")
 
@@ -68,7 +68,8 @@ if config.SINGLE_PORT:
 @app.get("/healthz")
 def healthz():
     return {"ok": True, "ts": time.time(), "code_model": config.CODE_MODEL,
-            "preview_base": config.PREVIEW_BASE, "single_port": config.SINGLE_PORT}
+            "preview_base": config.PREVIEW_BASE, "single_port": config.SINGLE_PORT,
+            "engine": engine.get().describe()}
 
 
 # ---------------- 会话 ----------------

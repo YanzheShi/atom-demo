@@ -7,7 +7,7 @@ import re
 import time
 import traceback
 
-from . import agent, config, store
+from . import config, engine, store
 from .sse_human_io import SseHumanIO
 
 ANALYZE_SYS = """你是资深前端产品设计师。用户会用一句话描述想要的网页，你要在动手写代码前，先给出两段说明。
@@ -46,19 +46,6 @@ def _image_data_url(path: str) -> str | None:
         return None
 
 
-def _content_text(resp) -> str:
-    c = getattr(resp, "content", resp)
-    if isinstance(c, list):
-        parts = []
-        for item in c:
-            if isinstance(item, dict):
-                parts.append(str(item.get("text", "")))
-            else:
-                parts.append(str(item))
-        c = "".join(parts)
-    return str(c).strip()
-
-
 def _parse_sections(text: str) -> tuple[str, str]:
     def grab(tag: str, nxt: str | None) -> str:
         if nxt:
@@ -82,22 +69,13 @@ def _parse_ref(text: str) -> str:
 
 def analyze_image(paths: list[str]) -> str:
     """让视觉模型把参考图读成文字。返回空串表示没图或失败——绝不阻断主流程。"""
-    blocks = []
-    for p in paths:
-        url = _image_data_url(p)
-        if url:
-            blocks.append({"type": "image_url", "image_url": {"url": url}})
-    if not blocks:
+    urls = [u for u in (_image_data_url(p) for p in paths) if u]
+    if not urls:
         return ""
     try:
-        llm = agent.fast_llm()
-        try:
-            llm = llm.bind(max_tokens=400)
-        except Exception:
-            pass
-        content = [{"type": "text", "text": "请按格式解析这张参考图。"}] + blocks
-        resp = llm.invoke([("system", REF_SYS), ("human", content)])
-        return _parse_ref(_content_text(resp))
+        text = engine.get().chat_vision(REF_SYS, "请按格式解析这张参考图。", urls,
+                                        max_tokens=400)
+        return _parse_ref(text)
     except Exception:
         return ""
 
@@ -106,16 +84,11 @@ def pre_analyze(prompt: str, has_site: bool) -> tuple[str, str]:
     """一次便宜的预调用，拿到两段真实文本。失败不阻断主流程。"""
     ctx = "当前站点已有一版实现，用户这次是在提修改意见。" if has_site else "这是一个从零开始的新页面。"
     try:
-        llm = agent.fast_llm()
-        try:
-            llm = llm.bind(max_tokens=500)      # 预调用只写两句话，别让它长篇大论
-        except Exception:
-            pass
-        resp = llm.invoke([
-            ("system", ANALYZE_SYS),
-            ("human", f"{ctx}\n用户需求：{prompt}"),
-        ])
-        return _parse_sections(_content_text(resp))
+        text = engine.get().chat(
+            [("system", ANALYZE_SYS), ("human", f"{ctx}\n用户需求：{prompt}")],
+            max_tokens=500,          # 预调用只写两句话，别让它长篇大论
+        )
+        return _parse_sections(text)
     except Exception:
         return (
             f"用户希望得到一个网页：{prompt}。",
@@ -283,17 +256,14 @@ def run_turn(sid: str, n: int, prompt: str, emit, attachments: list[dict] | None
         stage("code", "start")
         task = build_task_prompt(sid, n, prompt, has_site, attachments, ref)
         hio = SseHumanIO(emit2, turn_no=n)
-        runner = agent.build_runner(work, hio)
-        from skill_engine.models import MatchResult
-
-        mr = MatchResult(skill=agent.load_skill(), score=1.0, method="name",
-                         arguments={"$ARGUMENTS": task, "$0": task})
-        res = runner.run(mr, agent.code_llm(),
-                         max_iterations=config.MAX_ITERS,
-                         state_path=str(store.sdir(sid) / "state.json"),
-                         session_mode=True)
-        stopped = res.get("stopped_by")
-        output = res.get("output") or ""
+        res = engine.get().run_skill(
+            engine.DEFAULT_SKILL, task,
+            workdir=work, hio=hio,
+            state_path=store.sdir(sid) / "state.json",
+            max_iters=config.MAX_ITERS,
+        )
+        stopped = res.stopped_by
+        output = res.output
         stage("code", "done", stopped_by=stopped)
 
         # ---- 阶段 3：版本落盘 ----

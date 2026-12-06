@@ -111,7 +111,7 @@ app/
   config.py          全局设置（把 SKILL_ENGINE_CONFIG_YAML 指向本项目）
   sse_human_io.py    ★ 核心接缝：引擎的 emit_* → 结构化事件
   sessions.py        一次 turn：预分析 → agent loop → 版本落盘 → 等浏览器回报
-  agent.py           引擎装配（Registry / Assembler / ToolDispatchRunner）
+  engine.py          ★ 与底座的唯一接缝（换 harness 只改这里）
   main.py            主应用 :8000（API + SSE + 静态资源）
   preview_server.py  产物托管 :8001（探针注入 + CSP + 托管数据 API）
   store.py           会话 / 轮次 / 版本 / 发布状态的磁盘存储
@@ -124,11 +124,14 @@ deploy/install.sh    systemd + nginx + iptables 一键装
 
 ## 几个关键取舍
 
-- **不接管引擎，只做接缝。** `SseHumanIO(HumanIO)` 把引擎的 `emit_tool / emit_result / emit_thinking / emit_command` 转成带 `ts` 和 `elapsed_ms` 的 JSON，再用 `loop.call_soon_threadsafe` 从 worker 线程推回 asyncio 队列。业务侧一行引擎代码都没改，所以底座升级可以直接换。
+- **不接管引擎，只做两层接缝。** 一层是 `SseHumanIO(HumanIO)`：把引擎的 `emit_tool / emit_result / emit_thinking / emit_command` 转成带 `ts` 和 `elapsed_ms` 的 JSON，再用 `loop.call_soon_threadsafe` 从 worker 线程推回 asyncio 队列。另一层是 `app/engine.py`：业务层只认 `chat / chat_vision / run_skill` 四个入口，不认识 `MatchResult`、`$ARGUMENTS`、`ToolDispatchRunner` 这些底座词汇。引擎代码一行没改，换 harness 时也只需要重写这一个文件。
 - **不靠模型自觉。** 参考图不让模型"自己决定去看"，而是确定性地单开一次视觉调用，结果拼进提示词。同理，生成质量靠 `skills/webgen/SKILL.md` 里的硬约束（三文件、零依赖、行数上限、自检清单）来保证，而不是靠提示词求它。
 - **状态在磁盘，不在对话里。** 每轮以工作目录的现状为准，模型靠 `read_file` 看当前代码，而不是把整页代码塞进上下文。这样改第三版时上下文不会爆。
 - **托管数据而不是 `localStorage`。** 生成物如果只写 `localStorage`，换个浏览器就没了，算不上"应用"。所以给了 `/d/{sid}/{col}` 一套最小 CRUD，并在生成契约里明确写"只写 localStorage 视为不合格"。
 - **两个端口而不是一个。** 开发态把生成物放在 8001，模拟真实部署的跨源边界，也避免生成物的 `localStorage` 与主应用同源污染；部署时再合到单端口。
+
+换一个底座的代价，就是重写 `app/engine.py` 里的四个方法（`chat` / `chat_vision` / `run_skill` / `describe`，约 80 行），然后删掉 `vendor/`。
+`sessions.py`、`main.py`、`web/` 一行都不用动——`tests/test_engine_adapter.py` 会用 AST 拦住任何"临时 import 一下底座"的捷径。
 
 更多背景与优先级判断见 [`docs/评审说明.md`](docs/评审说明.md)。
 
@@ -163,7 +166,7 @@ sudo bash deploy/install.sh          # 在服务器上，仓库根目录执行
 ## 测试
 
 ```bash
-.venv\Scripts\python.exe -m pytest        # 78 个用例，约 6 秒
+.venv\Scripts\python.exe -m pytest        # 88 个用例，约 5 秒
 ```
 
 覆盖的是**不需要模型**的那部分——生成的确定性在生成契约里，代码的确定性在这里：
@@ -174,6 +177,7 @@ sudo bash deploy/install.sh          # 在服务器上，仓库根目录执行
 | `tests/test_api_main.py` | 会话接口、附件类型与 5MB 限制、版本文件与源码、发布流程与 slug 冲突、zip 下载 |
 | `tests/test_preview.py` | 预览注入（探针 + `__ATOMS__` + CSP）、路径穿越、发布三态（live / paused / unpublished）、托管数据 API 参数校验 |
 | `tests/test_timeline.py` | 工具调用 FIFO 配对、失败判定、叙述合并、真实事件流回放 |
+| `tests/test_engine_adapter.py` | 用 AST 盯着接缝：除 `engine.py` 与 `sse_human_io.py` 外，任何模块 import `skill_engine` 都会失败 |
 
 `tests/fixtures/todo.events.jsonl` 是一次真实生成的事件流快照（27 条），用来回归「事件 → 时间线」的归约逻辑——不起服务、不调模型，毫秒级跑完。
 
