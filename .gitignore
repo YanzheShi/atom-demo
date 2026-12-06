@@ -41,6 +41,9 @@ vendor/skill-engine/*
 .DS_Store
 Thumbs.db
 
+# 交付给笔试的材料（含线上地址等外发信息，不随仓库公开）
+docs/交付/
+
 vendor/skill-engine/demo/
 vendor/skill-engine/docs/
 vendor/skill-engine/tests/
