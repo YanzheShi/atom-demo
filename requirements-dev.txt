@@ -1,0 +1,2 @@
+# 开发期依赖，运行时不装（部署用 requirements-server.txt）
+pytest==9.2.0

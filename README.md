@@ -160,10 +160,32 @@ sudo bash deploy/install.sh          # 在服务器上，仓库根目录执行
 要放到公网上，至少做三件事：加回 nginx Basic Auth、上 HTTPS、把 `config.yml` 里的 key 换成有额度上限的独立 key。
 `docs/部署.md` 里有一键加回口令的命令。
 
+## 测试
+
+```bash
+.venv\Scripts\python.exe -m pytest        # 78 个用例，约 6 秒
+```
+
+覆盖的是**不需要模型**的那部分——生成的确定性在生成契约里，代码的确定性在这里：
+
+| 文件 | 覆盖 |
+| --- | --- |
+| `tests/test_store.py` | 会话 / 轮次 / 版本快照（跳过运行时垃圾）/ 托管数据 CRUD / 100 线程并发写 / slug 查询 |
+| `tests/test_api_main.py` | 会话接口、附件类型与 5MB 限制、版本文件与源码、发布流程与 slug 冲突、zip 下载 |
+| `tests/test_preview.py` | 预览注入（探针 + `__ATOMS__` + CSP）、路径穿越、发布三态（live / paused / unpublished）、托管数据 API 参数校验 |
+| `tests/test_timeline.py` | 工具调用 FIFO 配对、失败判定、叙述合并、真实事件流回放 |
+
+`tests/fixtures/todo.events.jsonl` 是一次真实生成的事件流快照（27 条），用来回归「事件 → 时间线」的归约逻辑——不起服务、不调模型，毫秒级跑完。
+
+**故意没覆盖的**：`run_turn` 的完整链路。它要调 LLM，一次 40–70 秒且输出不确定，写进单测等于在测模型而不是测代码。这部分靠人工验收加 `tools/e2e_upload.py`（手工跑的端到端检查，会真花钱）。
+
+`pytest.ini` 用 `testpaths = tests` 把范围锁死：`vendor/skill-engine` 带着上游自己的测试，`tools/` 下有会真调模型的脚本，都不能被顺手抓进来。
+
 ## 调试
 
 ```bash
 .venv\Scripts\python.exe tools\probe_run.py     # 不经 Web，直接跑一次 agent loop
+.venv\Scripts\python.exe tools\e2e_upload.py    # 端到端验附件链路（真调模型，约 30s）
 ```
 
 前端 URL 开关：

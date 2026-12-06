@@ -174,6 +174,55 @@ def _result_ok(text: str) -> bool:
     return True
 
 
+class Timeline:
+    """把引擎事件流压成「叙述 + 工具调用」的时间线。
+
+    引擎会先连发多个 ``tool``、再连发 ``tool_result``（且 label 里带着参数名，
+    形如 ``read_file index.html``），所以工具调用必须按先进先出配对，
+    不能只认最后一个 —— 这里踩过一次坑，所以单独抽出来测。
+    """
+
+    MAX_ITEMS = 120
+    MAX_RESULT = 600
+    MAX_SAY = 800
+    MAX_SAY_MERGE = 1200
+
+    def __init__(self) -> None:
+        self.items: list[dict] = []
+        self._pending: list[dict] = []
+
+    def feed(self, evt: dict) -> None:
+        typ = evt.get("type")
+        if typ == "tool":
+            parts = str(evt.get("name", "")).split(None, 1)
+            name = parts[0] if parts else ""
+            rest = parts[1] if len(parts) > 1 else ""
+            args = (rest + " " + str(evt.get("args", ""))).strip()
+            rec = {"k": "call", "name": name, "args": args,
+                   "r": "", "ts": evt.get("ts"), "ms": None, "ok": True}
+            self.items.append(rec)
+            self._pending.append(rec)
+        elif typ == "tool_result" and self._pending:
+            rec = self._pending.pop(0)
+            txt = (evt.get("text") or "")[:self.MAX_RESULT]
+            rec["r"] = txt
+            if evt.get("ts") and rec.get("ts"):
+                rec["ms"] = max(0, int((evt["ts"] - rec["ts"]) * 1000))
+            rec["ok"] = _result_ok(txt)
+        elif typ in ("thinking", "text"):
+            txt = (evt.get("text") or "").strip()
+            if not txt:
+                return
+            if self.items and self.items[-1].get("k") == "say":
+                last = self.items[-1]
+                last["t"] = (last["t"] + "\n" + txt)[:self.MAX_SAY_MERGE]
+            else:
+                self.items.append({"k": "say", "t": txt[:self.MAX_SAY]})
+
+    def tail(self, n: int | None = None) -> list[dict]:
+        return self.items[-(n or self.MAX_ITEMS):]
+
+
 def run_turn(sid: str, n: int, prompt: str, emit, attachments: list[dict] | None = None) -> None:
     attachments = attachments or []
     t0 = time.time()
@@ -188,37 +237,11 @@ def run_turn(sid: str, n: int, prompt: str, emit, attachments: list[dict] | None
     store.save_turn(sid, turn)
 
     # 把事件流压成「叙述 + 工具调用」的时间线，跟着 turn 一起落盘，刷新后卡片还在
-    timeline: list[dict] = []
-    pending: list[dict] = []
+    tl = Timeline()
 
     def emit2(evt: dict) -> None:
         try:
-            typ = evt.get("type")
-            if typ == "tool":
-                label = str(evt.get("name", ""))
-                parts = label.split(None, 1)
-                name = parts[0]
-                rest = parts[1] if len(parts) > 1 else ""
-                args = (rest + " " + str(evt.get("args", ""))).strip()
-                rec = {"k": "call", "name": name, "args": args,
-                       "r": "", "ts": evt.get("ts"), "ms": None, "ok": True}
-                timeline.append(rec)
-                pending.append(rec)
-            elif typ == "tool_result" and pending:
-                # 引擎会连发多个 tool 再连发 result，按先进先出配对，别只认最后一个
-                rec = pending.pop(0)
-                txt = (evt.get("text") or "")[:600]
-                rec["r"] = txt
-                if evt.get("ts") and rec.get("ts"):
-                    rec["ms"] = max(0, int((evt["ts"] - rec["ts"]) * 1000))
-                rec["ok"] = _result_ok(txt)
-            elif typ in ("thinking", "text"):
-                txt = (evt.get("text") or "").strip()
-                if txt:
-                    if timeline and timeline[-1].get("k") == "say":
-                        timeline[-1]["t"] = (timeline[-1]["t"] + "\n" + txt)[:1200]
-                    else:
-                        timeline.append({"k": "say", "t": txt[:800]})
+            tl.feed(evt)
         except Exception:
             pass
         emit(evt)
@@ -304,7 +327,7 @@ def run_turn(sid: str, n: int, prompt: str, emit, attachments: list[dict] | None
 
         turn.update({"status": "done", "version": v, "stopped_by": stopped,
                      "output": output[:2000], "ended_at": time.time(),
-                     "timeline": timeline[-120:]})
+                     "timeline": tl.items[-120:]})
         store.save_turn(sid, turn)
 
         # 首轮把会话标题改成需求摘要
@@ -325,7 +348,7 @@ def run_turn(sid: str, n: int, prompt: str, emit, attachments: list[dict] | None
     except Exception as e:  # noqa: BLE001
         tb = traceback.format_exc(limit=3)
         turn.update({"status": "failed", "error": f"{type(e).__name__}: {e}",
-                     "ended_at": time.time(), "timeline": timeline[-120:]})
+                     "ended_at": time.time(), "timeline": tl.items[-120:]})
         store.save_turn(sid, turn)
         emit2({"type": "error", "turn": n, "message": f"{type(e).__name__}: {e}", "trace": tb})
         emit2({"type": "turn", "turn": n, "state": "failed",
