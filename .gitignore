@@ -1,0 +1,51 @@
+# ---------------- 运行时数据（含用户会话、上传附件、生成物）----------------
+data/
+logs/
+.last_sid
+deploy.tgz
+*.tgz
+
+# ---------------- Python ----------------
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# ---------------- 本地配置与密钥 ----------------
+config.yml
+.env
+.env.*
+*.pem
+*.key
+vendor/skill-engine/.env
+vendor/skill-engine/config.yml
+vendor/skill-engine/config.yml.example
+vendor/skill-engine/mcp.json
+vendor/skill-engine/mcp.json.example
+
+# ---------------- 底座仓库：只带走源码，不带走私人材料 ----------------
+# 注意：vendor/skill-engine 上游自带 .gitignore 里有 `!demo/`，会把它自己的 demo
+# 目录重新纳入版本控制；那份文件已改名为 .gitignore.upstream 不再生效。
+# 原仓库里混着面试复盘、运行记录、demo 产物，且 config.yml 里有真实密钥。
+vendor/skill-engine/*
+!vendor/skill-engine/src/
+!vendor/skill-engine/skills/
+!vendor/skill-engine/pyproject.toml
+!vendor/skill-engine/LICENSE
+!vendor/skill-engine/README.md
+
+# ---------------- 其他 ----------------
+*.log
+.DS_Store
+Thumbs.db
+
+vendor/skill-engine/demo/
+vendor/skill-engine/docs/
+vendor/skill-engine/tests/
+vendor/skill-engine/creator/
+
+# skills 只保留空目录占位（引擎打 wheel 时需要），不带任何 skill 内容
+vendor/skill-engine/skills/*
+!vendor/skill-engine/skills/.gitkeep

@@ -1,0 +1,185 @@
+# Atoms Demo
+
+一句话需求 → Agent 写一个能跑的网页 → 右侧实时预览 → 接着上一版继续改。
+
+底座是我自己的另一个项目 [`skill-engine`](https://github.com/YanzheShi/skill-engine)——
+一个 skill 驱动的 agent harness（解析 skill、路由、调度工具、跑 agent loop）。
+它在这里以**只读快照**的形式放在 [`vendor/`](vendor/skill-engine)，业务代码全部在 `app/` 与
+`web/`，引擎代码一行没改。目标不是做一个"能生成 HTML 的对话框"，而是把 atoms.dev 那套工作台
+——过程可见、版本可回、产物可托管——用一套很小的代码复现出来。
+
+`Python 3.13` · `FastAPI` · 原生 JS 无构建 · 单机单进程
+
+## 长什么样
+
+| 首页 | 工作页 |
+| --- | --- |
+| ![首页](docs/screenshot-home.png) | ![工作页](docs/screenshot-work.png) |
+
+生成过程按工具调用折叠成卡片，右侧预览 / 代码双 tab：
+
+![工具卡](docs/screenshot-tool-cards.png)
+
+发布后得到一个公开链接，并锁定当前版本：
+
+![发布](docs/screenshot-publish.png)
+
+## 它能做什么
+
+- **一句话建站**：首页大输入框写需求（可拖图、可 `Ctrl+V` 粘贴截图），回车就开始，中间不用再点。
+- **过程可见**：模型每次读文件、写文件、跑命令都是一张卡片，带文件名、字节数、耗时、状态；同类调用自动合并成「显示 N 个更多」。
+- **两段式生成**：先便宜地出一版「需求分析 + 方案规划」，再进 agent loop 写码，避免一上来就烧 token 写错方向。
+- **参考图落地**：贴设计稿时，先由一个独立的视觉调用把图读成中文描述（布局 / 配色 / 组件层级），再把这段文字塞进编码提示词，并显示在需求分析卡片里——你能看到 AI 到底读到了什么。
+- **版本快照**：每轮生成落一个 `versions/v{n}/`，可切版本、看源码树、看单文件、下载 zip。
+- **真·托管数据**：生成的页面里注入 `window.__ATOMS__`，可以直接 `fetch('/d/{sid}/{col}')` 读写服务端 JSON，刷新、换浏览器数据都还在。
+- **发布成链接**：填个站点名就得到一个 `/s/{slug}/` 公开地址，发布时锁定版本，之后改版需要手动「更新到 vN」；支持下线与暂停。
+
+## 一次 turn 发生了什么
+
+```
+POST /api/sessions/{sid}/turns
+  ├─ 预调用（max_tokens=500）→ 需求分析 + 方案规划
+  ├─ ToolDispatchRunner.run() → 模型 read_file / write_file / edit_file / run_command
+  │    每个工具动作经 SseHumanIO 变成一条事件 → SSE → 左栏时间线
+  ├─ 工作目录整体快照到 versions/v{n}/
+  └─ 右侧 iframe 加载 /p/{sid}/v{n}/ → 探针回报 ready → 记录真实渲染耗时
+```
+
+## 架构
+
+```
+浏览器 (web/, 无构建)
+   │  POST /turns            SSE /stream
+   ▼
+FastAPI :8000 ── sessions.py ──► vendor/skill-engine（只读）
+   │                  │              Registry → Router → ToolDispatchRunner
+   │                  └─► store.py   data/sessions/{sid}/
+   │                                   ├ turn-001.json   时间线
+   │                                   ├ versions/v1..vN 产物快照
+   │                                   ├ uploads/  appdata/
+   │                                   └ publish.json
+   └─ 单端口模式（ATOMS_SINGLE_PORT=1）：把托管路由直接挂进主应用
+
+产物托管 :8001
+   /p/{sid}/v{n}/    预览（注入探针 + __ATOMS__ 运行时）
+   /s/{slug}/        发布页（live / paused 503 / unpublished 404）
+   /d/{sid}/{col}    托管数据 API
+```
+
+两个端口是同一个进程里的两个 uvicorn，托管端直接 import `store`，所以页面 `fetch` 走同源，
+不用改 CORS、不用放宽 CSP（现有 `default-src 'self'` 就够）。部署时用单端口模式收进 80。
+
+## 快速开始
+
+```bash
+# 1) 虚拟环境与依赖
+uv venv --python 3.13 .venv
+uv pip install -r requirements.txt
+uv pip install -e vendor/skill-engine --no-deps     # 底座引擎以可编辑方式挂进来
+
+# 2) 模型配置（缺 config.yml 会启动失败）
+cp config.example.yml config.yml                    # 然后把 ${ATOMS_API_KEY} 换成你自己的 key
+
+# 3) 启动
+.venv\Scripts\python.exe run.py                     # Windows
+# .venv/bin/python run.py                           # macOS / Linux
+```
+
+打开 <http://127.0.0.1:8000>，产物托管在 <http://127.0.0.1:8001>。
+
+`config.example.yml` 只有一份 `secondary` profile，任何 OpenAI 兼容接口都能填：
+
+```yaml
+profiles:
+  secondary:
+    base_url: https://api.agnes-ai.cn/v1
+    api_key: ${ATOMS_API_KEY}
+    model: agnes-3.0-flash
+    vision: true      # 贴参考图时需要
+```
+
+`config.yml`、`data/`、`logs/` 都在 `.gitignore` 里，不会入库。
+
+> `vendor/skill-engine` 是底座的**源码子集**（`src/` + 打包信息）。原仓库里的 `config.yml`、
+> `demo/`、`skills/` 等个人内容不入库，`skills/` 只留了一个 `.gitkeep` 占位，保证打包配置不报错。
+> 本项目只用到自己的 `skills/webgen`。
+
+## 目录结构
+
+```
+app/
+  config.py          全局设置（把 SKILL_ENGINE_CONFIG_YAML 指向本项目）
+  sse_human_io.py    ★ 核心接缝：引擎的 emit_* → 结构化事件
+  sessions.py        一次 turn：预分析 → agent loop → 版本落盘 → 等浏览器回报
+  agent.py           引擎装配（Registry / Assembler / ToolDispatchRunner）
+  main.py            主应用 :8000（API + SSE + 静态资源）
+  preview_server.py  产物托管 :8001（探针注入 + CSP + 托管数据 API）
+  store.py           会话 / 轮次 / 版本 / 发布状态的磁盘存储
+skills/webgen/       ★ 生成契约（唯一调质量的地方，改 .md 不动代码）
+web/                 两页 UI，原生 JS，无构建
+vendor/skill-engine/ 底座，只读
+docs/                评审说明 / 部署 / 实现方案 / 截图
+deploy/install.sh    systemd + nginx + iptables 一键装
+```
+
+## 几个关键取舍
+
+- **不接管引擎，只做接缝。** `SseHumanIO(HumanIO)` 把引擎的 `emit_tool / emit_result / emit_thinking / emit_command` 转成带 `ts` 和 `elapsed_ms` 的 JSON，再用 `loop.call_soon_threadsafe` 从 worker 线程推回 asyncio 队列。业务侧一行引擎代码都没改，所以底座升级可以直接换。
+- **不靠模型自觉。** 参考图不让模型"自己决定去看"，而是确定性地单开一次视觉调用，结果拼进提示词。同理，生成质量靠 `skills/webgen/SKILL.md` 里的硬约束（三文件、零依赖、行数上限、自检清单）来保证，而不是靠提示词求它。
+- **状态在磁盘，不在对话里。** 每轮以工作目录的现状为准，模型靠 `read_file` 看当前代码，而不是把整页代码塞进上下文。这样改第三版时上下文不会爆。
+- **托管数据而不是 `localStorage`。** 生成物如果只写 `localStorage`，换个浏览器就没了，算不上"应用"。所以给了 `/d/{sid}/{col}` 一套最小 CRUD，并在生成契约里明确写"只写 localStorage 视为不合格"。
+- **两个端口而不是一个。** 开发态把生成物放在 8001，模拟真实部署的跨源边界，也避免生成物的 `localStorage` 与主应用同源污染；部署时再合到单端口。
+
+更多背景与优先级判断见 [`docs/评审说明.md`](docs/评审说明.md)。
+
+## 部署
+
+nginx 80 → 应用 8000，systemd 常驻，`ATOMS_SINGLE_PORT=1` 把托管路由合进主应用。
+完整步骤（含 iptables、日志、更新代码、加回访问口令）见 [`docs/部署.md`](docs/部署.md)。
+
+```bash
+sudo bash deploy/install.sh          # 在服务器上，仓库根目录执行
+```
+
+## 已知限制
+
+- 编码主模型是 `agnes-3.0-flash`；同账号下 `deepseek-v4-flash`、`glm-5.2` 返回 400 `no available model instance`，不可用。
+- 没有 token 级流式（引擎本身不支持），进度按「阶段 + 工具」粒度呈现。
+- 没有发布前检查面板：`node --check`、HTML 闭合、外链与密钥扫描、`localStorage` 检测都还没做。
+- 版本只能切换查看，还不能「Restore this version」。
+- 单机单用户，没有账号体系；产物 CSP 禁外网，保证断网也能演示。
+
+## 安全边界（重要）
+
+这是一个**本地开发用的 demo**，不是能直接挂公网的产品：
+
+- 没有鉴权，任何人打开页面都能建会话；
+- Agent 带着终端工具（`security_mode: permissive`，`sandbox.enabled: false`），拿到地址的人可以让它在你的机器上跑命令，并消耗你的模型额度；
+- 默认走 HTTP 明文。
+
+要放到公网上，至少做三件事：加回 nginx Basic Auth、上 HTTPS、把 `config.yml` 里的 key 换成有额度上限的独立 key。
+`docs/部署.md` 里有一键加回口令的命令。
+
+## 调试
+
+```bash
+.venv\Scripts\python.exe tools\probe_run.py     # 不经 Web，直接跑一次 agent loop
+```
+
+前端 URL 开关：
+
+| 参数 | 作用 |
+| --- | --- |
+| `?no_sse=1` | 断开 SSE，只渲染落盘的时间线（截图用） |
+| `?open=1` | 展开所有工具卡 |
+| `?tab=source` | 直接进代码面板 |
+| `?pub=1` | 打开发布面板 |
+| `?auto=<需求文本>` | 自动走一遍「首页 → 工作页」 |
+
+## License
+
+[MIT](LICENSE)
+
+底座 [`skill-engine`](https://github.com/YanzheShi/skill-engine) 是本仓库作者的另一个 MIT 项目，
+其许可证原文见 [`vendor/skill-engine/LICENSE`](vendor/skill-engine/LICENSE)。
+`vendor/` 里的是上游代码的快照（只保留 `src/` 与打包信息），上游更新后重新同步即可。

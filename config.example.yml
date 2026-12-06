@@ -1,0 +1,29 @@
+# 复制本文件为 config.yml，填入你自己的密钥。
+# config.yml 已被 .gitignore 忽略，不会进仓库。
+#
+# api_key 支持两种写法：
+#   api_key: sk-明文            → 直接当密钥（仅本机使用）
+#   api_key: ${ENV_VAR_NAME}   → 从环境变量读（入库时用这种，或者干脆不入库）
+
+models:
+  # 唯一在用的 profile：需求分析、方案规划、写代码、看图，全走它
+  - name: secondary
+    model: agnes-3.0-flash
+    base_url: https://api.agnes-ai.cn/v1
+    api_key: ${ATOMS_API_KEY}
+    provider: openai
+    vision: true
+
+settings:
+  # Demo 阶段关掉沙箱；如果要对公网暴露，务必打开或改成容器隔离
+  sandbox:
+    enabled: false
+  security_mode: permissive
+  auto_approve: all
+  allowlist: ""
+  context_budget: 200000
+  # 单页 HTML 容易被 8192 截断，抬到 16384
+  llm_max_tokens: 16384
+  # 不加载 MCP：每个 turn 都会等握手，白拖 1~3 秒
+  mcp_config: ""
+  debug: false

@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atoms-Demo · AI 网页生成原型</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="app" id="app">
+  <!-- 左侧：品牌 / 工作区 / 导航 / 最近（可折叠） -->
+  <aside class="rail" id="rail">
+    <div class="rail-head">
+      <div class="rail-brand"><span class="logo">◈</span><b>Atoms-Demo</b></div>
+      <button class="rail-toggle" id="railToggle" title="折叠 / 展开侧栏">«</button>
+    </div>
+
+    <button class="ws" id="wsBtn" title="回到首页">
+      <span class="ws-badge">A</span>
+      <span class="ws-name">本地工作区</span>
+      <span class="ws-caret">⌄</span>
+    </button>
+
+    <nav class="rail-nav">
+      <button class="nav-item active" id="navHome"><i>⌂</i><span>首页</span></button>
+      <button class="nav-item" id="navNew"><i>＋</i><span>新建项目</span></button>
+    </nav>
+
+    <div class="rail-sec">
+      <div class="rail-label">最近<em id="recentCount"></em></div>
+      <div class="recent-list" id="recentList"></div>
+    </div>
+
+    <div class="rail-foot">
+      <div class="rail-card">
+        <div class="rc-row"><span class="dot-live"></span><b id="engineLabel">engine</b></div>
+        <div class="rc-sub">产物与记录存在本机 data/</div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="app-main">
+    <main class="home" id="homeView" hidden>
+      <div class="home-inner">
+        <div class="home-hero">
+          <div class="home-badge">◈</div>
+          <h1>你想创造什么？</h1>
+          <p>说一句人话，Agent 会写一个能跑的网页，右边实时预览。</p>
+        </div>
+
+        <div class="home-box" id="homeBox">
+          <div class="attach-strip" id="homeAttachStrip" hidden></div>
+          <textarea id="homeInput" rows="2"
+            placeholder="描述你想要的网页，例如：做一个待办清单，支持添加、勾选、删除和筛选"></textarea>
+          <div class="home-box-foot">
+            <button class="icon-btn" id="homeAttachBtn" title="上传参考图或文本（也可拖拽 / 粘贴）">＋</button>
+            <input type="file" id="homeFileInput" multiple hidden
+                   accept="image/png,image/jpeg,image/gif,image/webp,.md,.txt,.json,.csv,.html,.css,.js,.yml,.yaml,.log">
+            <span class="home-hint">可拖入图片或 Ctrl+V 粘贴截图当参考</span>
+            <button class="home-send" id="homeSend">构建</button>
+          </div>
+        </div>
+
+        <div class="home-presets" id="homePresets"></div>
+      </div>
+    </main>
+
+<main class="layout" id="workView" hidden>
+  <!-- 左：当前对话与过程 -->
+  <section class="col-mid">
+    <div class="mid-head">
+      <button class="back-btn" id="backBtn" title="返回首页">←</button>
+      <h2 id="sessionTitle">新会话</h2>
+      <span class="mid-sub" id="midSub"></span>
+    </div>
+
+    <div class="thread" id="thread">
+      <div class="empty" id="emptyState">
+        <div class="empty-badge">◈</div>
+        <h3>说一句人话，生成一个网页</h3>
+        <p>描述你想要的页面，Agent 会分析需求、规划方案、写代码，右边实时预览。</p>
+        <div class="presets" id="presets"></div>
+      </div>
+    </div>
+
+    <div class="stepper" id="stepper">
+      <div class="step" data-stage="analyze"><i></i><span>需求分析</span></div>
+      <div class="step" data-stage="plan"><i></i><span>方案规划</span></div>
+      <div class="step" data-stage="code"><i></i><span>代码生成</span></div>
+      <div class="step" data-stage="preview"><i></i><span>渲染预览</span></div>
+    </div>
+
+    <div class="composer">
+      <div class="attach-strip" id="attachStrip" hidden></div>
+      <div class="composer-row">
+        <textarea id="promptInput" rows="1" placeholder="描述你想生成的网页；也可以拖图进来、或 Ctrl+V 粘贴截图..."></textarea>
+        <div class="composer-acts">
+          <button class="icon-btn" id="attachBtn" title="上传图片或文本（也可拖拽 / 粘贴）">＋</button>
+          <input type="file" id="fileInput" multiple hidden
+                 accept="image/png,image/jpeg,image/gif,image/webp,.md,.txt,.json,.csv,.html,.css,.js,.yml,.yaml,.log">
+          <button id="sendBtn">生成</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 右：产物 -->
+  <section class="col-right">
+    <div class="right-head">
+      <div class="tabs">
+        <button class="tab active" data-tab="preview">🖥 网页预览</button>
+        <button class="tab" data-tab="source">📄 源代码</button>
+      </div>
+      <div class="head-right">
+        <div class="version-chip" id="versionChip" hidden></div>
+        <button class="pub-btn" id="publishBtn" disabled>
+          <span class="pub-dot" id="pubDot"></span><span id="pubLabel">发布</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="browser">
+      <div class="chrome">
+        <span class="dots"><i class="d1"></i><i class="d2"></i><i class="d3"></i></span>
+        <span class="frame-title">本地预览 · <b id="frameTitle">未生成</b></span>
+        <div class="chrome-actions">
+          <button class="mini" id="refreshBtn" title="刷新">⟳</button>
+          <button class="mini" id="openBtn" title="新窗口打开">↗</button>
+        </div>
+      </div>
+      <div class="frame-wrap">
+        <iframe id="previewFrame" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups"></iframe>
+        <div class="frame-mask" id="frameMask">
+          <div class="mask-inner"><div class="spinner" hidden id="maskSpinner"></div><span id="maskText">还没有产物，先在左边说一句需求</span></div>
+        </div>
+        <div class="err-bar" id="errBar" hidden>
+          <span id="errText"></span>
+          <button id="fixBtn">让 AI 修这个错</button>
+        </div>
+      </div>
+      <div class="source-wrap" id="sourceWrap" hidden>
+        <div class="src-tabs" id="srcTabs"></div>
+        <div class="src-body">
+          <div class="src-side">
+            <div class="src-search"><input id="fileSearch" placeholder="搜索文件"></div>
+            <div class="file-tree" id="fileTree"></div>
+          </div>
+          <div class="code-pane">
+            <div class="src-bar">
+              <span class="src-path" id="srcPath">—</span>
+              <span class="src-meta" id="srcMeta"></span>
+              <button class="mini" id="copyFileBtn" title="复制当前文件">⧉</button>
+              <button class="mini" id="dlFileBtn" title="下载当前文件">↓</button>
+            </div>
+            <pre class="code" id="codeView"></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+  </div><!-- /app-main -->
+</div><!-- /app -->
+
+<!-- 发布面板 -->
+<div class="modal" id="pubModal" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <span class="modal-title">发布</span>
+      <button class="modal-x" id="pubClose">×</button>
+    </div>
+    <div class="modal-body" id="pubBody"></div>
+  </div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
