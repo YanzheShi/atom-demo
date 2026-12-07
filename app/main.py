@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from pathlib import Path
 
-from . import engine, sessions, store
+from . import engine, lint, sessions, store
 
 app = FastAPI(title="Atoms Demo")
 
@@ -219,6 +219,23 @@ def api_source(sid: str, v: int, name: str = "index.html"):
     if not text:
         raise HTTPException(404, "source not found")
     return {"name": name, "text": text, "lines": text.count("\n") + 1}
+
+
+@app.get("/api/sessions/{sid}/versions/{v}/lint")
+def api_lint(sid: str, v: int):
+    """某一版的静态检查结果。
+
+    每次现算：版本目录虽然落盘后就不该再变，但缓存一旦陈旧比不缓存更误导人
+    （检查本身是几毫秒级的字符串扫描，不值得为它冒这个险）。
+    """
+    if not store.version_dir(sid, v).exists():
+        raise HTTPException(404, "版本不存在")
+    items = lint.check(store.version_dir(sid, v))
+    store.save_lint(sid, v, items)
+    return {"version": v, "items": items,
+            "errors": len(lint.errors(items)),
+            "headline": lint.headline(items),
+            "prompt": lint.to_prompt(items)}
 
 
 # ---------------- 发布（publish） ----------------

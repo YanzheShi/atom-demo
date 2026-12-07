@@ -33,6 +33,7 @@
 - **版本快照**：每轮生成落一个 `versions/v{n}/`，可切版本、看源码树、看单文件、下载 zip。
 - **真·托管数据**：生成的页面里注入 `window.__ATOMS__`，可以直接 `fetch('/d/{sid}/{col}')` 读写服务端 JSON，刷新、换浏览器数据都还在。
 - **发布成链接**：填个站点名就得到一个 `/s/{slug}/` 公开地址，发布时锁定版本，之后改版需要手动「更新到 vN」；支持下线与暂停。
+- **生成后静态检查**：每版落盘后立刻扫一遍产物——外链资源（预览 CSP 会拦）、用了 React 却没本地引入、`node --check` 语法、缺文件、只写 localStorage；命中就在预览顶部亮琥珀色条，一键把问题清单回灌给模型。
 
 ## 一次 turn 发生了什么
 
@@ -64,6 +65,7 @@ FastAPI :8000 ── sessions.py ──► vendor/skill-engine（只读）
    /p/{sid}/v{n}/    预览（注入探针 + __ATOMS__ 运行时）
    /s/{slug}/        发布页（live / paused 503 / unpublished 404）
    /d/{sid}/{col}    托管数据 API
+   /assets/{name}    本地运行时白名单（React UMD，产物不许引 CDN）
 ```
 
 两个端口是同一个进程里的两个 uvicorn，托管端直接 import `store`，所以页面 `fetch` 走同源，
@@ -112,11 +114,13 @@ app/
   sse_human_io.py    ★ 核心接缝：引擎的 emit_* → 结构化事件
   sessions.py        一次 turn：预分析 → agent loop → 版本落盘 → 等浏览器回报
   engine.py          ★ 与底座的唯一接缝（换 harness 只改这里）
+  lint.py            生成后静态检查：外链 / React 未引入 / 语法 / 缺文件 / 存储
   main.py            主应用 :8000（API + SSE + 静态资源）
-  preview_server.py  产物托管 :8001（探针注入 + CSP + 托管数据 API）
+  preview_server.py  产物托管 :8001（探针注入 + CSP + 托管数据 API + /assets）
   store.py           会话 / 轮次 / 版本 / 发布状态的磁盘存储
 skills/webgen/       ★ 生成契约（唯一调质量的地方，改 .md 不动代码）
 web/                 两页 UI，原生 JS，无构建
+web/vendor/          React 18 UMD（给产物用的本地运行时，不走 CDN）
 vendor/skill-engine/ 底座，只读
 docs/                评审说明 / 部署 / 实现方案 / 截图
 deploy/install.sh    systemd + nginx + iptables 一键装
@@ -148,7 +152,7 @@ sudo bash deploy/install.sh          # 在服务器上，仓库根目录执行
 
 - 编码主模型是 `agnes-3.0-flash`；同账号下 `deepseek-v4-flash`、`glm-5.2` 返回 400 `no available model instance`，不可用。
 - 没有 token 级流式（引擎本身不支持），进度按「阶段 + 工具」粒度呈现。
-- 没有发布前检查面板：`node --check`、HTML 闭合、外链与密钥扫描、`localStorage` 检测都还没做。
+- 生成后只做**确定性静态检查**（外链资源、React 未引入、`node --check`、缺文件、只写 localStorage），不做完整安全扫描：没有密钥正则、没有 HTML 闭合校验、没有外链图片策略。
 - 版本只能切换查看，还不能「Restore this version」。
 - 单机单用户，没有账号体系；产物 CSP 禁外网，保证断网也能演示。
 
@@ -166,7 +170,7 @@ sudo bash deploy/install.sh          # 在服务器上，仓库根目录执行
 ## 测试
 
 ```bash
-.venv\Scripts\python.exe -m pytest        # 88 个用例，约 5 秒
+.venv\Scripts\python.exe -m pytest        # 101 个用例，约 4 秒
 ```
 
 覆盖的是**不需要模型**的那部分——生成的确定性在生成契约里，代码的确定性在这里：
@@ -177,6 +181,7 @@ sudo bash deploy/install.sh          # 在服务器上，仓库根目录执行
 | `tests/test_api_main.py` | 会话接口、附件类型与 5MB 限制、版本文件与源码、发布流程与 slug 冲突、zip 下载 |
 | `tests/test_preview.py` | 预览注入（探针 + `__ATOMS__` + CSP）、路径穿越、发布三态（live / paused / unpublished）、托管数据 API 参数校验 |
 | `tests/test_timeline.py` | 工具调用 FIFO 配对、失败判定、叙述合并、真实事件流回放 |
+| `tests/test_lint.py` | 外链脚本/样式/图片、React 未引入、缺文件、localStorage 警告、`/assets` 白名单与 404 |
 | `tests/test_engine_adapter.py` | 用 AST 盯着接缝：除 `engine.py` 与 `sse_human_io.py` 外，任何模块 import `skill_engine` 都会失败 |
 
 `tests/fixtures/todo.events.jsonl` 是一次真实生成的事件流快照（27 条），用来回归「事件 → 时间线」的归约逻辑——不起服务、不调模型，毫秒级跑完。

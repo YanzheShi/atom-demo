@@ -5,7 +5,7 @@
     turns: [], tab: 'preview', version: 0, filter: '',
     es: null, busy: false, lastError: '', pendingTurn: 0,
     files: [], file: null, tabs: [], expanded: new Set(), treeFilter: '',
-    att: [], open: new Set(), pub: null,
+    att: [], open: new Set(), pub: null, lintMap: {},
   };
 
   const STAGE_NAME = { analyze: '需求分析', plan: '方案规划', code: '代码生成', preview: '渲染预览' };
@@ -365,8 +365,39 @@
     $('maskSpinner').hidden = false;
     $('maskText').textContent = `正在加载 V${v} …`;
     $('errBar').hidden = true;
+    renderLint();
+    loadLint(sid, v);
     $('previewFrame').src = previewUrl(sid, v) + '?t=' + Date.now();
     renderRight();
+  }
+
+  // 静态检查：外链资源、React 没引入这类问题，白屏之前就该说清楚
+  function renderLint() {
+    const bar = $('lintBar');
+    const box = S.lintMap[S.version];
+    if (!box) { bar.hidden = true; return; }
+    const items = box.items || [];
+    const errs = items.filter((x) => x.level === 'error');
+    const warns = items.filter((x) => x.level === 'warn');
+    if (!errs.length && !warns.length) { bar.hidden = true; return; }
+    bar.hidden = false;
+    bar.classList.toggle('warn-only', !errs.length);
+    $('lintText').textContent = errs.length
+      ? (box.headline || errs[0].msg)
+      : `提示：${warns[0].msg}`;
+    $('lintFixBtn').hidden = !errs.length;
+  }
+
+  async function loadLint(sid, v) {
+    if (!sid || !v) return;
+    if (S.lintMap[v] && S.lintMap[v].loaded) { renderLint(); return; }
+    try {
+      const res = await api(`/api/sessions/${sid}/versions/${v}/lint`);
+      S.lintMap[v] = { ...res, loaded: true };
+    } catch (_) {
+      S.lintMap[v] = { items: [], loaded: true };
+    }
+    if (S.version === v) renderLint();
   }
 
   function switchVersion(v) {
@@ -641,6 +672,15 @@
         else t.timeline.push({ k: 'say', t: txt });
         break;
       }
+      case 'lint': {
+        // 后端在版本落盘后立刻算好的静态检查结果
+        S.lintMap[evt.version] = {
+          items: evt.items || [], loaded: true,
+          errors: evt.errors || 0, headline: evt.headline || '', prompt: evt.prompt || '',
+        };
+        if (S.version === evt.version) renderLint();
+        break;
+      }
       case 'preview':
         t.version = evt.version;
         break;
@@ -795,6 +835,7 @@
     S.turns = (d.turns || []).map((t) => ({ ...t, tools: t.tools || [] }));
     S.version = 0;
     S.att = [];
+    S.lintMap = {};
     renderAttach();
     $('sessionTitle').textContent = d.meta.title || '新会话';
     $('midSub').textContent = `${S.turns.length} 轮 · v${d.meta.versions || 0}`;
@@ -1083,6 +1124,13 @@
     if (!S.lastError) return;
     send(`页面运行时报错：\n${S.lastError}\n请定位原因并修复。`);
     $('errBar').hidden = true;
+  };
+
+  $('lintFixBtn').onclick = () => {
+    const box = S.lintMap[S.version];
+    if (!box?.prompt) return;
+    send(box.prompt);
+    $('lintBar').hidden = true;
   };
 
   // ---------- 启动 ----------

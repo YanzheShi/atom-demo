@@ -14,7 +14,7 @@ user_invocable: false
 1. **固定三个文件**，全部放在 `working_root` 根目录：
    - `index.html` —— 结构与内容
    - `style.css` —— 全部样式
-   - `app.js` —— 全部交互逻辑（纯原生 JS，不用框架、不用构建）
+   - `app.js` —— 全部交互逻辑（默认纯原生 JS；用户点名要 React 时按下面「技术栈与用户要求」执行）
 2. **零外部依赖**：不引 CDN、不引 Google Fonts、不引在线图片、不发任何跨域请求。
    - 唯一的网络调用是下面的托管存储接口（同源，必须用）
    - 字体用系统栈：`-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif`
@@ -24,6 +24,21 @@ user_invocable: false
    超了就精简装饰，不要堆 DOM。
 4. **写完必须自检**：用 `read_file` 把三个文件各读一遍，确认标签闭合、CSS/JS 引用路径正确（`./style.css`、`./app.js`）；
    只要页面有需要保存的状态，还要确认 `app.js` 里出现过 `__ATOMS__`。
+   再看一眼 `index.html` 里**有没有 `http://` 或 `https://` 的资源引用**，有就必须改成本地路径。
+
+### 技术栈与用户要求
+
+- **用户明确指定的技术栈优先于默认方案**。用户说"用 React / Vue / 某个库"，就照做；用户没提，就用原生 JS，不要自己加框架。
+- 用 React 时**只引本地 UMD，禁止任何 CDN**：
+
+  ```html
+  <script src="/assets/react.production.min.js"></script>
+  <script src="/assets/react-dom.production.min.js"></script>
+  ```
+
+  没有构建步骤，所以只写 `React.createElement` / `h` 函数，**不能写 JSX**；入口用 `ReactDOM.createRoot(document.getElementById('root')).render(...)`。
+- 页面上**不允许出现任何 `http://` / `https://` 的资源引用**（script、link、img 都算）。预览环境带 CSP，只放行同源和 data/blob，外链会被直接拦掉，页面一片空白。
+- 用户只让你修 bug 时，**不要顺手换技术栈**。上一版是什么栈就继续用什么栈，除非用户明确说要换。
 
 ## 二、数据持久化（有状态就必须用，不能只写 localStorage）
 
@@ -83,6 +98,7 @@ async function remove(id) {
 - **响应式**：至少适配 1440 与 390 两个宽度；窄屏用 `flex-wrap` 或单列，不要横向滚动条。
 - **必须有真实内容**：禁止 `lorem ipsum`、禁止"这里是描述文字"这类占位符。文案要贴合用户描述的场景，中文优先。
 - **交互要真能用**：按钮点了有反馈，表单能输入，列表能增删。别做只有样子的静态图。
+- **状态变更先判无效**：移动、排序、拖拽这类操作，先比较操作前后的状态，没变化就直接返回，**不要触发任何副作用**（新增方块、加分、写存储、重渲染）。棋盘类游戏尤其容易在这里出错：判定基准必须是"操作前的棋盘"，不是新建的空棋盘。
 - **中文不许竖排**：侧边导航/标签栏这类窄容器，宽度要给够（`min-width: 72px` 起，含 2 个中文字的按钮至少 88px），并加 `white-space: nowrap`；否则中文会被一个字一行地挤成竖条，整页立刻变丑。
 - **参考图必须落地**：如果任务里给了「参考图解析」，里面的栏数、配色、组件层级要照做，不要自己另起一套风格。
 
@@ -101,6 +117,7 @@ async function remove(id) {
 2. **用 `edit_file` 做局部替换**，只改用户要求的部分。禁止整篇重写——重写会丢掉上一版里用户没抱怨的好东西。
 3. 用户说"整个风格换掉""重新做一个"时才允许 `write_file` 覆盖。
 4. 改完同样要回读确认。
+5. **禁止顺手更换技术栈**。上一版是原生 JS 就继续原生 JS；用户只提了一个 bug，就把那一处修好，不要把 200 行重写成另一个框架的 100 行——那等于把已经修好的逻辑一起丢掉。
 
 ## 五、纪律
 

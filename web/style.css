@@ -489,6 +489,21 @@ details.stage .body{padding:0 12px 10px;font-size:12.5px;color:var(--text-dim);l
 .err-bar span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,Consolas,monospace}
 .err-bar button{background:#fff;color:#8b1a1a;padding:3px 10px;border-radius:6px;font-size:11.5px;white-space:nowrap}
 
+/* 静态检查条：比运行时错误更靠上，颜色偏琥珀，避免和红条混淆 */
+.lint-bar{
+  position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:9px;
+  padding:8px 12px;background:rgba(92,58,8,.95);color:#ffe6b8;font-size:11.5px;
+  border-bottom:1px solid rgba(255,196,92,.25);
+}
+.lint-bar .lint-icon{
+  flex:none;width:15px;height:15px;border-radius:50%;background:#f0b445;color:#3a2602;
+  display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:700;
+}
+.lint-bar span#lintText{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lint-bar button{background:#ffd694;color:#43290a;padding:3px 10px;border-radius:6px;font-size:11.5px;white-space:nowrap}
+.lint-bar.warn-only{background:rgba(52,56,12,.95);color:#e6ecc4;border-bottom-color:rgba(196,208,96,.22)}
+.lint-bar.warn-only .lint-icon{background:#c8d060;color:#2c3006}
+
 .source-wrap{
   flex:1;display:flex;flex-direction:column;border:1px solid var(--line);
   border-radius:0 0 10px 10px;overflow:hidden;background:#0a0d13;

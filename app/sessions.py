@@ -7,7 +7,7 @@ import re
 import time
 import traceback
 
-from . import config, engine, store
+from . import config, engine, lint, store
 from .sse_human_io import SseHumanIO
 
 ANALYZE_SYS = """你是资深前端产品设计师。用户会用一句话描述想要的网页，你要在动手写代码前，先给出两段说明。
@@ -299,6 +299,20 @@ def run_turn(sid: str, n: int, prompt: str, emit, attachments: list[dict] | None
                      "output": output[:2000], "ended_at": time.time(),
                      "timeline": tl.items[-120:]})
         store.save_turn(sid, turn)
+
+        # ---- 阶段 3.5：静态检查 ----
+        # 白屏有两类原因：模型逻辑写错，和模型引了预览环境不允许的东西。
+        # 后者是确定性的，可以当场查出来，别让用户对着一片黑猜。
+        try:
+            issues = lint.check(store.version_dir(sid, v))
+            store.save_lint(sid, v, issues)
+            if issues:
+                emit2({"type": "lint", "turn": n, "version": v, "items": issues,
+                       "errors": len(lint.errors(issues)),
+                       "headline": lint.headline(issues),
+                       "prompt": lint.to_prompt(issues)})
+        except Exception:
+            pass
 
         # 首轮把会话标题改成需求摘要
         meta = store.get_meta(sid) or {}

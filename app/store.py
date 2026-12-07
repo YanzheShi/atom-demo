@@ -168,6 +168,24 @@ def version_dir(sid: str, v: int) -> Path:
     return sdir(sid) / "versions" / f"v{v}"
 
 
+def lint_path(sid: str, v: int) -> Path:
+    d = sdir(sid) / "lint"
+    d.mkdir(parents=True, exist_ok=True)
+    return d / f"v{v}.json"
+
+
+def save_lint(sid: str, v: int, items: list[dict]) -> None:
+    try:
+        _write_json(lint_path(sid, v), items)
+    except Exception:
+        pass
+
+
+def read_lint(sid: str, v: int) -> list[dict]:
+    data = _read_json(lint_path(sid, v), [])
+    return data if isinstance(data, list) else []
+
+
 LANG = {".html": "html", ".css": "css", ".js": "js", ".json": "json",
         ".md": "md", ".svg": "html", ".txt": "txt"}
 
