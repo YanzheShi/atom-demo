@@ -7,7 +7,7 @@ import re
 import time
 import traceback
 
-from . import config, engine, lint, store
+from . import config, engine, lint, runtime, store
 from .sse_human_io import SseHumanIO
 
 ANALYZE_SYS = """你是资深前端产品设计师。用户会用一句话描述想要的网页，你要在动手写代码前，先给出两段说明。
@@ -255,6 +255,8 @@ def run_turn(sid: str, n: int, prompt: str, emit, attachments: list[dict] | None
         # ---- 阶段 2：代码生成 ----
         stage("code", "start")
         task = build_task_prompt(sid, n, prompt, has_site, attachments, ref)
+        # 把"能用的运行时"直接写进提示词：模型不知道边界，就会偷偷换成原生实现
+        task = task + runtime.prompt_block()
         hio = SseHumanIO(emit2, turn_no=n)
         res = engine.get().run_skill(
             engine.DEFAULT_SKILL, task,

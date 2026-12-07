@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from pathlib import Path
 
-from . import engine, lint, sessions, store
+from . import engine, lint, runtime, sessions, store
 
 app = FastAPI(title="Atoms Demo")
 
@@ -219,6 +219,12 @@ def api_source(sid: str, v: int, name: str = "index.html"):
     if not text:
         raise HTTPException(404, "source not found")
     return {"name": name, "text": text, "lines": text.count("\n") + 1}
+
+
+@app.get("/api/capabilities")
+def api_capabilities():
+    """当前内置的前端运行时清单（来自 web/vendor/manifest.json）。"""
+    return runtime.capabilities()
 
 
 @app.get("/api/sessions/{sid}/versions/{v}/lint")

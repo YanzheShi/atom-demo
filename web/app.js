@@ -1148,12 +1148,24 @@
     }
   }
 
+  // 首页把「环境内置了什么」写出来，别让用户提了 Vue 却发现没生效
+  async function loadCaps() {
+    try {
+      const caps = await api('/api/capabilities');
+      const names = (caps.frameworks || []).map((f) => f.label || f.key).filter(Boolean);
+      if (!names.length) return;
+      const el = $('homeHint');
+      if (el) el.textContent = `内置 ${names.join(' / ')} · 其他库用原生实现 · 可拖图或 Ctrl+V 粘贴截图`;
+    } catch (_) { }
+  }
+
   (async function boot() {
     try {
       const h = await api('/healthz');
       $('engineLabel').textContent = h.code_model;
       S.previewBase = h.preview_base || '';
     } catch (_) { }
+    await loadCaps();
     await loadSessions();
     const qs = new URLSearchParams(location.search);
     const want = qs.get('sid');

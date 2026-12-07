@@ -28,15 +28,16 @@ user_invocable: false
 
 ### 技术栈与用户要求
 
-- **用户明确指定的技术栈优先于默认方案**。用户说"用 React / Vue / 某个库"，就照做；用户没提，就用原生 JS，不要自己加框架。
-- 用 React 时**只引本地 UMD，禁止任何 CDN**：
+- **用户明确指定的技术栈优先于默认方案**。用户说"用 React / Vue / Alpine"，就照做；用户没提，就用原生 JS，不要自己加框架。
+- 内置的运行时**只有下面三个**，全部从同源 `/assets/` 引，**禁止任何 CDN**：
 
-  ```html
-  <script src="/assets/react.production.min.js"></script>
-  <script src="/assets/react-dom.production.min.js"></script>
-  ```
+  | 想用什么 | 引入方式 | 写法 |
+  | --- | --- | --- |
+  | React 18 | `<script src="/assets/react.production.min.js"></script>`<br>`<script src="/assets/react-dom.production.min.js"></script>` | `React.createElement`（不能写 JSX），入口 `ReactDOM.createRoot(document.getElementById('root')).render(...)` |
+  | Vue 3 | `<script src="/assets/vue.global.prod.js"></script>` | `Vue.createApp({...}).mount('#app')`；模板写在 HTML 里或用 `template` 字符串，不支持 `.vue` 单文件 |
+  | Alpine.js 3 | `<script defer src="/assets/alpine.min.js"></script>` | `x-data` / `x-model` / `x-on` 直接写在 HTML 属性上 |
 
-  没有构建步骤，所以只写 `React.createElement` / `h` 函数，**不能写 JSX**；入口用 `ReactDOM.createRoot(document.getElementById('root')).render(...)`。
+- **清单外的框架或库（Angular、Svelte、jQuery、Tailwind、ECharts、Three.js……）不要引外链**。用户点名要清单外的东西时，用原生 JS 或清单里最接近的方案实现，并在 `stop` 的 reason 里注明「当前环境未内置 X」——**不要假装用上了**。
 - 页面上**不允许出现任何 `http://` / `https://` 的资源引用**（script、link、img 都算）。预览环境带 CSP，只放行同源和 data/blob，外链会被直接拦掉，页面一片空白。
 - 用户只让你修 bug 时，**不要顺手换技术栈**。上一版是什么栈就继续用什么栈，除非用户明确说要换。
 

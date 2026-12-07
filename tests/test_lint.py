@@ -1,6 +1,6 @@
 """静态检查的测试：白屏那两类原因，必须能被确定性地抓出来。"""
 
-from app import lint, store
+from app import lint, runtime, store
 
 
 def _site(root, html: str, js: str = "console.log(1)", css: str = "body{}"):
@@ -123,4 +123,38 @@ def test_assets_serves_react_umd(preview_client):
 def test_assets_rejects_anything_else(preview_client):
     assert preview_client.get("/assets/evil.js").status_code == 404
     assert preview_client.get("/assets/store.py").status_code == 404
+
+
+def test_assets_serves_vue_and_alpine(preview_client):
+    for name in ("vue.global.prod.js", "alpine.min.js"):
+        r = preview_client.get(f"/assets/{name}")
+        assert r.status_code == 200, name
+        assert len(r.text) > 20000, name          # 压缩后十来 KB 起，太小说明拿错了
+    assert "vue" in preview_client.get("/assets/vue.global.prod.js").text[:300].lower()
+
+
+def test_capabilities_lists_builtin_runtimes(client):
+    body = client.get("/api/capabilities").json()
+    keys = {f["key"] for f in body["frameworks"]}
+    assert {"react", "vue", "alpine"} <= keys
+    assert "vue.global.prod.js" in body["assets"]
+
+
+def test_vue_used_without_local_bundle(tmp_path):
+    d = _site(tmp_path / "v1", GOOD, js="Vue.createApp({}).mount('#app');")
+    assert "vue-missing" in [i["code"] for i in lint.check(d)]
+
+
+def test_vue_with_local_bundle_is_fine(tmp_path):
+    html = GOOD.replace("<head>", '<head><script src="/assets/vue.global.prod.js"></script>')
+    d = _site(tmp_path / "v1", html, js="Vue.createApp({}).mount('#app');")
+    assert "vue-missing" not in [i["code"] for i in lint.check(d)]
+
+
+def test_prompt_block_lists_runtimes_and_says_no_cdn():
+    text = runtime.prompt_block()
+    assert "/assets/vue.global.prod.js" in text
+    assert "/assets/alpine.min.js" in text
+    assert "禁止引 CDN" in text
+    assert "未内置" in text
 

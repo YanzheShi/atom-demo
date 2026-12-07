@@ -14,7 +14,7 @@ from pathlib import Path
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
-from . import store
+from . import runtime, store
 
 # 路由独立出来，供两种挂法：
 #   1) 本地双端口：preview_server.app 单独跑在 :8001
@@ -72,21 +72,14 @@ window.__ATOMS__ = {
 CSP = ("default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; "
        "img-src 'self' data: blob:;")
 
-# 产物可用的本地运行时。只放白名单，别让 /assets 变成任意文件下载口。
-# CSP 是 'self'，所以这里的东西必须同源提供，产物里写 /assets/react.production.min.js 即可。
-ASSET_DIR = Path(__file__).resolve().parent.parent / "web" / "vendor"
-ASSET_ALLOW = {
-    "react.production.min.js": "text/javascript; charset=utf-8",
-    "react-dom.production.min.js": "text/javascript; charset=utf-8",
-}
-
-
+# 产物可用的本地运行时。白名单来自 web/vendor/manifest.json，加库不用改这里。
+# CSP 是 'self'，所以这些文件必须同源提供，产物里写 /assets/<文件名> 即可。
 @router.get("/assets/{name}")
 def serve_asset(name: str):
-    media = ASSET_ALLOW.get(name)
+    media = runtime.assets().get(name)
     if not media:
         raise HTTPException(404, "资源不存在")
-    f = ASSET_DIR / name
+    f = runtime.asset_path(name)
     if not f.is_file():
         raise HTTPException(404, "资源不存在")
     return FileResponse(f, media_type=media,

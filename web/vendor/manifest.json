@@ -1,0 +1,32 @@
+{
+  "$comment": "产物可用的本地运行时清单。加一个库 = 把文件放进 web/vendor + 在 assets 里登记 + 在 frameworks 里写用法，路由白名单、生成提示词、静态检查会一起生效。",
+  "assets": {
+    "react.production.min.js": "text/javascript; charset=utf-8",
+    "react-dom.production.min.js": "text/javascript; charset=utf-8",
+    "vue.global.prod.js": "text/javascript; charset=utf-8",
+    "alpine.min.js": "text/javascript; charset=utf-8"
+  },
+  "frameworks": [
+    {
+      "key": "react",
+      "label": "React 18",
+      "detect": ["React.", "ReactDOM."],
+      "scripts": ["react.production.min.js", "react-dom.production.min.js"],
+      "howto": "用 React.createElement 写（没有构建，不能写 JSX），入口 ReactDOM.createRoot(document.getElementById('root')).render(...)"
+    },
+    {
+      "key": "vue",
+      "label": "Vue 3",
+      "detect": ["Vue."],
+      "scripts": ["vue.global.prod.js"],
+      "howto": "Vue.createApp({ data(){...}, methods:{...} }).mount('#app')；模板写在 HTML 里或用 template 字符串，不支持 .vue 单文件"
+    },
+    {
+      "key": "alpine",
+      "label": "Alpine.js 3",
+      "detect": ["Alpine."],
+      "scripts": ["alpine.min.js"],
+      "howto": "x-data / x-model / x-on 直接写在 HTML 上，脚本用 defer 引一次即可"
+    }
+  ]
+}

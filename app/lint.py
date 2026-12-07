@@ -17,13 +17,13 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from . import runtime
+
 FILES = ("index.html", "style.css", "app.js")
 
 _TAG_RE = re.compile(r"<(?:script|link|img|iframe)\b[^>]*>", re.I)
 _ATTR_RE = re.compile(r'(?:src|href)\s*=\s*["\']([^"\']+)["\']', re.I)
 _EXTERNAL_RE = re.compile(r"^https?://", re.I)
-REACT_USE_RE = re.compile(r"\bReact(?:DOM)?\s*\.")
-REACT_LOCAL_RE = re.compile(r'src\s*=\s*["\'][^"\']*(?:/assets/|vendor/)[^"\']*react', re.I)
 ESM_RE = re.compile(r"^\s*(?:import|export)\s", re.M)
 
 
@@ -72,13 +72,20 @@ def check(vdir: Path) -> list[dict]:
             "hint": "改成本地文件；要用 React 就引 /assets/react.production.min.js",
         })
 
-    if REACT_USE_RE.search(js) and not REACT_LOCAL_RE.search(html):
-        issues.append({
-            "level": "error", "code": "react-missing",
-            "msg": "app.js 用了 React，但页面没有引入本地 React",
-            "hint": '在 <head> 里加 <script src="/assets/react.production.min.js"></script> '
-                    '和 <script src="/assets/react-dom.production.min.js"></script>',
-        })
+    for fw in runtime.frameworks():
+        detect = [d for d in (fw.get("detect") or []) if d]
+        if not detect or not any(d in js for d in detect):
+            continue
+        scripts = fw.get("scripts") or []
+        missing = [s for s in scripts if s not in html]
+        if missing:
+            tags = "".join(f'<script src="/assets/{s}"></script>' for s in scripts)
+            issues.append({
+                "level": "error", "code": f"{fw.get('key', 'runtime')}-missing",
+                "msg": f"用了 {fw.get('label') or fw.get('key')}，但页面没有引入本地运行时"
+                       f"（缺 {', '.join(missing)}）",
+                "hint": f"{tags}；{fw.get('howto', '')}".strip("；"),
+            })
 
     node = shutil.which("node")
     if node and js and not ESM_RE.search(js):
