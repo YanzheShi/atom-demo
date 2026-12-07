@@ -137,17 +137,25 @@
   function stageRow(t, key) {
     const st = t.stages?.[key];
     if (!st) return '';
-    const running = st.start != null && st.done == null;
-    const ts = st.done != null ? st.start : st.start;
+    // 生成早就完了、只是还没人打开过预览：别一直挂着「进行中」
+    const waiting = key === 'preview' && t.status === 'done' && st.done == null;
+    const running = st.start != null && st.done == null && !waiting;
+    const ts = st.start;
     // 预览阶段的 done 是"渲染结束的绝对秒"，直接减 start 会受两端基准不同的影响；
     // 探针已经给了真实渲染毫秒数，优先用它
     let dur = st.done != null ? (st.done - (st.start || 0)) : null;
     if (key === 'preview' && st.render_ms != null) dur = st.render_ms / 1000;
     if (dur != null) dur = Math.max(0, dur);
+    // 后台标签页会把探针计时拉成几分钟，这种假值宁可不显示
+    if (key === 'preview' && dur != null && dur > 20) dur = null;
+    let du;
+    if (waiting) du = '待预览';
+    else if (running) du = st.live != null ? fmtDur(st.live) + '…' : '进行中…';
+    else du = fmtDur(dur) || '—';
     return `<div class="tl-row ${running ? 'run' : 'done'}">
       <span class="nm">${STAGE_NAME[key]}</span>
       <span class="tm">${fmtClock(t.startedAt + (ts || 0))}</span>
-      <span class="du">${running ? (st.live != null ? fmtDur(st.live) + '…' : '进行中…') : fmtDur(dur)}</span>
+      <span class="du">${du}</span>
     </div>`;
   }
 
@@ -269,6 +277,43 @@
     return `<div class="cards">${html}</div>`;
   }
 
+  // 生成完了得有一句明白话：勾 + 版本号 + 用时 + 去哪看，别让人自己找
+  function finishBlock(t) {
+    if (t.status !== 'done' || !t.version) return '';
+    const dur = t.elapsed != null ? `，用时 ${fmtDur(t.elapsed)}` : '';
+    const note = (t.output || '').trim();
+    return `<div class="finish">
+      <div class="finish-main">
+        <span class="finish-ic">✓</span>
+        <span class="finish-txt">已完成 · <b>V${t.version}</b> 已生成${dur}，右边预览可以直接用</span>
+        <button class="act solid" data-act="view" data-v="${t.version}">去右边看</button>
+      </div>
+      ${note ? `<details class="finish-note"><summary>看看它做了什么</summary><div class="body">${esc(note)}</div></details>` : ''}
+    </div>`;
+  }
+
+  let doneTimer = null;
+  function flashDone(v) {
+    const el = $('doneToast');
+    if (el) {
+      $('doneToastText').textContent = `已完成 · V${v} 已就绪`;
+      el.hidden = false;
+      void el.offsetWidth;          // 先落一帧，过渡才有起点
+      el.classList.add('show');
+      clearTimeout(doneTimer);
+      doneTimer = setTimeout(() => {
+        el.classList.remove('show');
+        setTimeout(() => { el.hidden = true; }, 320);
+      }, 3200);
+    }
+    // 输入框上方常驻一条，滚到别处也知道做完了
+    const bar = $('doneBar');
+    if (bar) {
+      $('doneBarText').textContent = `V${v} 已完成`;
+      bar.hidden = false;
+    }
+  }
+
   function renderTurn(t) {
     const pending = !t.version;
     const timeline = ['analyze', 'plan', 'code', 'preview'].map((k) => stageRow(t, k)).join('');
@@ -299,7 +344,7 @@
       ${stageBlock(t, 'plan')}
       ${renderCards(t)}
       ${err}
-      ${running ? `<div class="section status"><span class="pulse"></span><span>${statusText(t)}</span></div>` : ''}
+      ${running ? `<div class="section status"><span class="pulse"></span><span>${statusText(t)}</span></div>` : finishBlock(t)}
     </div>`;
   }
 
@@ -668,13 +713,16 @@
     const t = turnOf(evt.turn);
     switch (evt.type) {
       case 'turn':
-        if (evt.state === 'start') { t.status = 'running'; t.prompt = evt.prompt || t.prompt; t.startedAt = evt.ts; }
+        if (evt.state === 'start') { t.status = 'running'; t.prompt = evt.prompt || t.prompt; t.startedAt = evt.ts; $('doneBar').hidden = true; }
         if (evt.state === 'done') {
           t.status = 'done'; t.version = evt.version || t.version;
+          t.elapsed = evt.elapsed != null ? evt.elapsed : t.elapsed;
+          t.output = evt.output || t.output;
           S.busy = false; $('sendBtn').disabled = false;
           setPreview(S.sid, t.version);
           loadSessions();
           loadPublish();
+          flashDone(t.version);
         }
         if (evt.state === 'failed') { t.status = 'failed'; S.busy = false; $('sendBtn').disabled = false; }
         syncMeta();
@@ -938,7 +986,10 @@
     $('sendBtn').disabled = false;
     const d = await api(`/api/sessions/${sid}`);
     S.meta = d.meta;
-    S.turns = (d.turns || []).map((t) => ({ ...t, tools: t.tools || [] }));
+    S.turns = (d.turns || []).map((t) => ({
+      ...t, tools: t.tools || [],
+      startedAt: t.startedAt || t.started_at || Date.now() / 1000,   // 历史轮回放也要有时间列
+    }));
     S.version = 0;
     S.att = [];
     S.lintMap = {};
@@ -947,6 +998,13 @@
     $('midSub').textContent = `${S.turns.length} 轮 · v${d.meta.versions || 0}`;
     renderRecent(); renderThread(); renderRight(); renderStepper();
     const last = [...S.turns].reverse().find((t) => t.version);
+    // 刷回来也要知道已经做完了：最新一轮是完成态就把完成条挂上
+    if (last && last.status === 'done') {
+      $('doneBar').hidden = false;
+      $('doneBarText').textContent = `V${last.version} 已完成`;
+    } else {
+      $('doneBar').hidden = true;
+    }
     // ?v=2 直接打开某一版（分享/排查用，不用手点下拉）
     const qv = Number(new URLSearchParams(location.search).get('v') || 0);
     const want = qv && S.turns.some((t) => t.version === qv) ? qv : (last ? last.version : 0);
@@ -1146,6 +1204,7 @@
   };
 
   $('sendBtn').onclick = () => send($('promptInput').value);
+  if ($('doneBarGo')) $('doneBarGo').onclick = () => setTab('preview');
 
   // 发布面板
   $('publishBtn').onclick = openPublish;

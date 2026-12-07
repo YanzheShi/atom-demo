@@ -89,6 +89,12 @@
       </div>
     </div>
 
+    <div class="done-bar" id="doneBar" hidden>
+      <span class="db-ic">✓</span>
+      <span class="db-txt" id="doneBarText"></span>
+      <button class="db-go" id="doneBarGo">去右边看</button>
+    </div>
+
     <div class="stepper" id="stepper">
       <div class="step" data-stage="analyze"><i></i><span>需求分析</span></div>
       <div class="step" data-stage="plan"><i></i><span>方案规划</span></div>
@@ -146,6 +152,7 @@
         <div class="frame-mask" id="frameMask">
           <div class="mask-inner"><div class="spinner" hidden id="maskSpinner"></div><span id="maskText">还没有产物，先在左边说一句需求</span></div>
         </div>
+        <div class="done-toast" id="doneToast" hidden><span class="dt-ic">✓</span><span id="doneToastText"></span></div>
         <div class="lint-bar" id="lintBar" hidden>
           <span class="lint-icon">!</span>
           <span id="lintText"></span>

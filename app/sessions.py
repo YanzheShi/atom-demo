@@ -245,11 +245,10 @@ def run_turn(sid: str, n: int, prompt: str, emit, attachments: list[dict] | None
         rec[state] = round(time.time() - t0, 2)
         if extra.get("text"):
             rec["text"] = extra["text"]
-        if name in ("analyze", "plan"):
-            try:
-                store.save_turn(sid, turn)      # 中途落盘，刷新后阶段正文还在
-            except Exception:
-                pass
+        try:
+            store.save_turn(sid, turn)      # 每个阶段都落盘：刷新后阶段正文和时刻都还在
+        except Exception:
+            pass
         emit2({"type": "stage", "turn": n, "stage": name, "state": state,
               "elapsed": round(time.time() - t0, 2), **extra})
 
@@ -366,7 +365,8 @@ def run_turn(sid: str, n: int, prompt: str, emit, attachments: list[dict] | None
         emit2({"type": "preview", "turn": n, "version": v,
               "url": f"{config.PREVIEW_BASE}/p/{sid}/v{v}/index.html"})
         emit2({"type": "turn", "turn": n, "state": "done", "version": v,
-              "elapsed": round(time.time() - t0, 2)})
+              "elapsed": round(time.time() - t0, 2),
+              "output": (output or "").strip()[:1500]})
 
     except Exception as e:  # noqa: BLE001
         tb = traceback.format_exc(limit=3)

@@ -50,9 +50,12 @@ PROBE = """<script>
   });
   var t0=performance.now();
   addEventListener('load',function(){
-    requestAnimationFrame(function(){requestAnimationFrame(function(){
-      send({t:'ready',ms:Math.round(performance.now()-t0)});
-    })});
+    // 不用 requestAnimationFrame 等首帧：标签页在后台时 rAF 会被挂起，
+    // 量出来的耗时就成了"用户切回来的时间"（曾出现 2.3 min）。
+    // 量法改成导航计时，只算真实加载。
+    var nav=(performance.getEntriesByType&&performance.getEntriesByType('navigation')[0])||null;
+    var ms=(nav&&nav.loadEventEnd)?(nav.loadEventEnd-nav.startTime):(performance.now()-t0);
+    send({t:'ready',ms:Math.max(1,Math.round(ms))});
   });
 })();
 </script>

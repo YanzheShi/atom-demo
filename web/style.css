@@ -611,3 +611,62 @@ details.stage .body{padding:0 12px 10px;font-size:12.5px;color:var(--text-dim);l
   border-radius:0 0 10px 10px;color:#b7c4d8;font:12px/1.65 ui-monospace,Consolas,"Cascadia Mono",monospace;
   white-space:pre;tab-size:2;
 }
+
+/* 完成提示：预览区顶部的一次性 toast */
+.done-toast{
+  position:absolute;left:50%;top:14px;transform:translate(-50%,-8px);
+  display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;
+  background:rgba(16,44,38,.96);border:1px solid rgba(34,197,94,.45);color:#c8f5d8;
+  font-size:12.5px;box-shadow:0 10px 24px rgba(0,0,0,.45);
+  opacity:0;transition:opacity .28s ease,transform .28s ease;pointer-events:none;z-index:6;
+}
+.done-toast.show{opacity:1;transform:translate(-50%,0)}
+.dt-ic{
+  width:16px;height:16px;border-radius:50%;background:var(--green);color:#04220f;
+  display:grid;place-items:center;font-size:10px;font-weight:700;flex:none;
+}
+
+/* 对话流里的完成卡：勾 + 版本 + 用时 + 去哪看 */
+.finish{
+  margin:12px 0 2px;padding:10px 12px;border-radius:var(--radius);
+  border:1px solid rgba(34,197,94,.28);background:rgba(34,197,94,.07);
+  display:flex;flex-direction:column;gap:8px;
+}
+.finish-main{display:flex;align-items:center;gap:10px}
+.finish-ic{
+  width:18px;height:18px;border-radius:50%;background:var(--green);color:#04220f;
+  display:grid;place-items:center;font-size:11px;font-weight:700;flex:none;
+}
+.finish-txt{flex:1;min-width:0;font-size:12.5px;color:#cfe8d8;line-height:1.5}
+.finish-txt b{color:#8ef0b0}
+.act.solid{
+  background:rgba(34,197,94,.16);border-color:rgba(34,197,94,.35);color:#9df0bd;
+  flex:none;white-space:nowrap;
+}
+.finish-note summary{
+  cursor:pointer;font-size:11.5px;color:#7fa08c;list-style:none;
+}
+.finish-note summary::-webkit-details-marker{display:none}
+.finish-note summary::before{content:'▸ ';font-size:10px}
+.finish-note[open] summary::before{content:'▾ '}
+.finish-note .body{
+  margin-top:6px;font-size:12px;line-height:1.7;color:#a9bcae;
+  white-space:pre-wrap;max-height:220px;overflow:auto;
+}
+
+/* 输入框上方的完成条：常驻，直到下一轮开始 */
+.done-bar{
+  display:flex;align-items:center;gap:9px;margin:0 16px 8px;padding:9px 12px;border-radius:10px;
+  background:rgba(34,197,94,.09);border:1px solid rgba(34,197,94,.3);color:#c8f5d8;font-size:12.5px;
+  animation:doneIn .22s ease;
+}
+@keyframes doneIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.db-ic{
+  width:17px;height:17px;border-radius:50%;background:var(--green);color:#04220f;
+  display:grid;place-items:center;font-size:10px;font-weight:700;flex:none;
+}
+.db-txt{flex:1;min-width:0}
+.db-go{
+  flex:none;white-space:nowrap;padding:3px 10px;border-radius:6px;font-size:11.5px;
+  background:rgba(34,197,94,.18);border:1px solid rgba(34,197,94,.35);color:#9df0bd;
+}
