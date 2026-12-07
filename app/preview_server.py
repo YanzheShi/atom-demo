@@ -9,7 +9,6 @@
 from . import config  # noqa: F401
 
 import re
-from pathlib import Path
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
