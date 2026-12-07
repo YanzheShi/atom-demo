@@ -157,6 +157,7 @@ sudo bash deploy/install.sh          # 在服务器上，仓库根目录执行
 - 版本只能切换查看，还不能「Restore this version」。
 - 单机单用户，没有账号体系；产物 CSP 禁外网，保证断网也能演示。
 - **内置的前端运行时只有 React 18 / Vue 3 / Alpine.js 3 三个**（`web/vendor/manifest.json`）。清单外的框架不引外链（会被 CSP 拦成白屏），会用原生 JS 或最接近的方案实现，并在收尾说明里注明「当前环境未内置 X」。要加新库，往 `web/vendor/` 放文件、在 manifest 里加一条即可，路由、提示词、静态检查三处自动生效。
+- 预览 iframe 带 `sandbox="allow-scripts allow-same-origin"`：产物要读写同源托管存储，就必须给 same-origin，浏览器因此会提示「可逃逸沙箱」。demo 里可接受（产物是自己生成的）；要收紧就得给产物独立域名并去掉 same-origin，那样 localStorage 也用不了了。
 
 ## 安全边界（重要）
 

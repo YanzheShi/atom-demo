@@ -9,7 +9,7 @@ import re
 import time
 import zipfile
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -63,6 +63,12 @@ if config.SINGLE_PORT:
     from .preview_server import router as preview_router
 
     app.include_router(preview_router)
+
+
+@app.get("/favicon.ico")
+def favicon():
+    # 图标是 /static/favicon.svg，这里兜一下浏览器默认的 /favicon.ico 请求，别让它变成 404 噪音
+    return Response(status_code=204)
 
 
 @app.get("/healthz")
@@ -192,6 +198,10 @@ def api_render_report(sid: str, body: RenderReport):
     elapsed = body.ms / 1000.0
     if turn:
         st = turn.setdefault("stages", {}).setdefault("preview", {})
+        # 有些路径下 preview 的 start 只在 SSE 里出现过、没落盘，这里补一个，
+        # 否则下面 done 会以 0 为基准，前端算出来的耗时会变成负数
+        if st.get("start") is None:
+            st["start"] = round(max(0.0, time.time() - turn.get("started_at", time.time())), 2)
         # done 以「开始渲染的时刻 + 真实渲染耗时」为准，避免刷新页面时把等待时间算进去
         st["done"] = round((st.get("start") or 0) + elapsed, 2)
         st["render_ms"] = body.ms

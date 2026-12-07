@@ -139,7 +139,11 @@
     if (!st) return '';
     const running = st.start != null && st.done == null;
     const ts = st.done != null ? st.start : st.start;
-    const dur = st.done != null ? (st.done - (st.start || 0)) : null;
+    // 预览阶段的 done 是"渲染结束的绝对秒"，直接减 start 会受两端基准不同的影响；
+    // 探针已经给了真实渲染毫秒数，优先用它
+    let dur = st.done != null ? (st.done - (st.start || 0)) : null;
+    if (key === 'preview' && st.render_ms != null) dur = st.render_ms / 1000;
+    if (dur != null) dur = Math.max(0, dur);
     return `<div class="tl-row ${running ? 'run' : 'done'}">
       <span class="nm">${STAGE_NAME[key]}</span>
       <span class="tm">${fmtClock(t.startedAt + (ts || 0))}</span>
@@ -652,6 +656,13 @@
     return t;
   }
 
+  // 顶栏的「N 轮 · vM」要跟着 SSE 走，不然新生成一轮后还停在旧数字
+  function syncMeta() {
+    const n = S.turns.length;
+    const v = S.turns.filter((t) => t.version).length;
+    $('midSub').textContent = `${n} 轮 · v${v}`;
+  }
+
   function handle(evt) {
     if (!evt || !evt.turn) return;
     const t = turnOf(evt.turn);
@@ -666,10 +677,12 @@
           loadPublish();
         }
         if (evt.state === 'failed') { t.status = 'failed'; S.busy = false; $('sendBtn').disabled = false; }
+        syncMeta();
         break;
       case 'stage': {
         const st = (t.stages[evt.stage] = t.stages[evt.stage] || {});
         st[evt.state] = evt.elapsed;
+        if (evt.render_ms != null) st.render_ms = evt.render_ms;
         if (evt.text) st.text = evt.text;
         if (evt.stage === 'preview' && evt.state === 'done') {
           $('frameMask').classList.add('hide');
