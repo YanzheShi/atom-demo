@@ -754,7 +754,16 @@
     const head = v ? `V${v}：` : '';
     const hit = msg.match(/ReferenceError:\s*([\w$.]+)\s+is not defined/i)
       || msg.match(/^([\w$.]+)\s+is not defined/i);   // Chrome 有时只给后半句
-    if (!hit) return head + msg;
+    if (!hit) {
+    // 类型用错（最典型：拿对象当数组，调 .slice/.map 直接炸）
+    const tf = msg.match(/TypeError:\s*([^\s]+)\s+is not a function/i);
+    if (tf) {
+      const latest = latestVer();
+      return `${head}${tf[1]} 不是一个函数——这一版里某个变量拿到的类型不对（常见：本该是数组，实际给了对象或空值）。`
+        + (latest > v ? `最新版 V${latest} 修过一轮了，点右边「看 V${latest}」先看新版。` : '可以点「让 AI 修这个错」让 Agent 直接定位。');
+    }
+    return head + msg;
+  }
     const name = hit[1];
     const ext = (S.lintMap[v]?.items || []).find((x) => x.code === 'external-resource');
     if (ext) {
@@ -772,10 +781,9 @@
     $('lintBar').hidden = true;
     // 有静态检查结果时，按钮回灌检查清单（比原始报错更可执行）
     const box = S.lintMap[S.version];
-    // 这一版是外链被拦、且已经有更新的版本：只给一个「看 Vn」的按钮，别把红条挤满
+    // 已经有更新的版本：可能是这一版的错早被修掉了，先引导去看新版，别再让 AI 重复修
     const latest = latestVer();
-    const stale = latest > (S.version || 0)
-      && (box?.items || []).some((x) => x.code === 'external-resource');
+    const stale = latest > (S.version || 0);
     const jump = $('jumpBtn');
     jump.hidden = !stale;
     $('fixBtn').hidden = stale;
