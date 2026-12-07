@@ -227,7 +227,7 @@ input,textarea{font:inherit}
 }
 .mid-head h2{font-size:14.5px;margin:0;font-weight:500}
 .chat-icon{font-size:13px;opacity:.8}
-.thread{flex:1;overflow-y:auto;padding:18px 20px 8px;scroll-behavior:smooth}
+.thread{flex:1;overflow-y:auto;padding:18px 20px 8px}
 .thread::-webkit-scrollbar,.session-list::-webkit-scrollbar,.source-view::-webkit-scrollbar{width:8px}
 .thread::-webkit-scrollbar-thumb,.session-list::-webkit-scrollbar-thumb,.source-view::-webkit-scrollbar-thumb{background:#1b2434;border-radius:4px}
 
@@ -249,6 +249,7 @@ input,textarea{font:inherit}
   background:var(--accent);color:#fff;font-size:13.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
 
 /* turn card */
+.turn-block{display:contents}
 .turn{border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);margin-bottom:16px;overflow:hidden}
 .turn.failed{border-color:rgba(239,68,68,.4)}
 .turn-head{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line-soft)}
@@ -482,25 +483,29 @@ details.stage .body{padding:0 12px 10px;font-size:12.5px;color:var(--text-dim);l
 .spinner{width:20px;height:20px;border:2px solid #23304a;border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 
+/* 红条与琥珀条都贴顶，同时出现会互相盖住，所以 JS 里只留一个 */
 .err-bar{
-  position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:10px;
-  padding:8px 12px;background:rgba(120,20,20,.94);color:#ffd7d7;font-size:11.5px;
+  position:absolute;left:0;right:0;top:0;display:flex;align-items:flex-start;gap:10px;
+  padding:9px 12px;background:rgba(120,20,20,.94);color:#ffd7d7;font-size:12px;line-height:1.55;
 }
-.err-bar span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,Consolas,monospace}
-.err-bar button{background:#fff;color:#8b1a1a;padding:3px 10px;border-radius:6px;font-size:11.5px;white-space:nowrap}
+.err-bar span{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.err-bar button{
+  flex:none;width:auto;min-width:72px;white-space:nowrap;line-height:1.4;margin-top:1px;
+  background:#fff;color:#8b1a1a;padding:3px 10px;border-radius:6px;font-size:11.5px;
+}
 
-/* 静态检查条：比运行时错误更靠上，颜色偏琥珀，避免和红条混淆 */
+/* 静态检查条：颜色偏琥珀，避免和红条混淆；运行时错误优先，这时它自动让位 */
 .lint-bar{
-  position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:9px;
-  padding:8px 12px;background:rgba(92,58,8,.95);color:#ffe6b8;font-size:11.5px;
+  position:absolute;left:0;right:0;top:0;display:flex;align-items:flex-start;gap:9px;
+  padding:8px 12px;background:rgba(92,58,8,.95);color:#ffe6b8;font-size:11.5px;line-height:1.55;
   border-bottom:1px solid rgba(255,196,92,.25);
 }
 .lint-bar .lint-icon{
-  flex:none;width:15px;height:15px;border-radius:50%;background:#f0b445;color:#3a2602;
+  flex:none;margin-top:1px;width:15px;height:15px;border-radius:50%;background:#f0b445;color:#3a2602;
   display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:700;
 }
-.lint-bar span#lintText{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lint-bar button{background:#ffd694;color:#43290a;padding:3px 10px;border-radius:6px;font-size:11.5px;white-space:nowrap}
+.lint-bar span#lintText{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lint-bar button{flex:none;margin-top:1px;background:#ffd694;color:#43290a;padding:3px 10px;border-radius:6px;font-size:11.5px;white-space:nowrap}
 .lint-bar.warn-only{background:rgba(52,56,12,.95);color:#e6ecc4;border-bottom-color:rgba(196,208,96,.22)}
 .lint-bar.warn-only .lint-icon{background:#c8d060;color:#2c3006}
 

@@ -307,8 +307,11 @@
     return '正在分析需求…';
   }
 
+  // 每轮单独一个容器，只有内容变了才重写。生成期间 SSE 一秒几十个事件，
+  // 整段 innerHTML 重建会把主线程打满，右边 iframe 的动画跟着掉帧。
   function renderThread() {
     const box = $('thread');
+    if (box.dataset.sid !== (S.sid || '')) { box.innerHTML = ''; box.dataset.sid = S.sid || ''; }
     if (!S.turns.length) {
       box.innerHTML = `
       <div class="empty">
@@ -319,9 +322,36 @@
       </div>`;
       return;
     }
-    box.innerHTML = S.turns.map((t) => `
-      <div class="bubble-row"><div class="bubble">${esc(t.prompt)}</div></div>
-      ${renderTurn(t)}`).join('');
+    if (box.querySelector('.empty')) box.innerHTML = '';
+    const alive = new Set();
+    S.turns.forEach((t) => {
+      const n = String(t.n);
+      alive.add(n);
+      let wrap = box.querySelector(`.turn-block[data-n="${n}"]`);
+      if (!wrap) {
+        wrap = document.createElement('div');
+        wrap.className = 'turn-block';
+        wrap.dataset.n = n;
+        box.appendChild(wrap);
+      }
+      const html = `<div class="bubble-row"><div class="bubble">${esc(t.prompt)}</div></div>${renderTurn(t)}`;
+      if (wrap._h !== html) { wrap.innerHTML = html; wrap._h = html; }
+    });
+    box.querySelectorAll('.turn-block').forEach((el) => { if (!alive.has(el.dataset.n)) el.remove(); });
+  }
+
+  // 一帧最多画一次；顺手决定要不要跟到底部（用户往上翻的时候别抢滚动条）
+  let _paint = false;
+  function scheduleRender() {
+    if (_paint) return;
+    const box = $('thread');
+    const follow = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    _paint = true;
+    requestAnimationFrame(() => {
+      _paint = false;
+      renderThread(); renderStepper(); renderRight();
+      if (follow) box.scrollTop = box.scrollHeight;
+    });
   }
 
   function renderStepper() {
@@ -341,12 +371,18 @@
     const t = [...S.turns].reverse().find((x) => x.version);
     const versions = [...new Set(S.turns.filter((x) => x.version).map((x) => x.version))].sort((a, b) => a - b);
     const chip = $('versionChip');
-    if (!versions.length) { chip.hidden = true; }
+    if (!versions.length) { chip.hidden = true; chip._sig = ''; }
     else {
       chip.hidden = false;
-      chip.innerHTML = `<select id="versionSelect">${versions.map((v) =>
-        `<option value="${v}" ${v === S.version ? 'selected' : ''}>V${v}</option>`).join('')}</select>`;
-      $('versionSelect').onchange = (e) => switchVersion(Number(e.target.value));
+      const sig = versions.join(',');
+      if (chip._sig !== sig) {
+        chip._sig = sig;
+        chip.innerHTML = `<select id="versionSelect">${versions.map((v) =>
+          `<option value="${v}">V${v}</option>`).join('')}</select>`;
+        $('versionSelect').onchange = (e) => switchVersion(Number(e.target.value));
+      }
+      const sel = $('versionSelect');
+      if (sel && versions.includes(S.version) && sel.value !== String(S.version)) sel.value = String(S.version);
     }
     $('frameTitle').textContent = t ? `${(t.prompt || '').slice(0, 22)}` : '未生成';
   }
@@ -364,6 +400,7 @@
     mask.classList.remove('hide');
     $('maskSpinner').hidden = false;
     $('maskText').textContent = `正在加载 V${v} …`;
+    S.lastError = '';
     $('errBar').hidden = true;
     renderLint();
     loadLint(sid, v);
@@ -371,9 +408,11 @@
     renderRight();
   }
 
-  // 静态检查：外链资源、React 没引入这类问题，白屏之前就该说清楚
+  // 静态检查：外链资源、框架没引入这类问题，白屏之前就该说清楚
   function renderLint() {
     const bar = $('lintBar');
+    // 红条与琥珀条都贴顶，运行时错误优先，别叠在一起互相盖
+    if (S.lastError) { bar.hidden = true; return; }
     const box = S.lintMap[S.version];
     if (!box) { bar.hidden = true; return; }
     const items = box.items || [];
@@ -691,9 +730,48 @@
         $('maskText').textContent = '生成失败，看中栏报错';
         break;
     }
-    renderThread(); renderStepper(); renderRight();
-    const box = $('thread');
-    if (t.status === 'running') box.scrollTop = box.scrollHeight;
+    scheduleRender();
+  }
+
+  // 把浏览器原始报错翻成人话：白屏九成是"框架没加载到"，直接抛 ReferenceError 没人看得懂
+  const latestVer = () => Math.max(0, ...S.turns.filter((t) => t.version).map((t) => t.version));
+
+  function explainError(msg) {
+    const v = S.version || 0;
+    const head = v ? `V${v}：` : '';
+    const hit = msg.match(/ReferenceError:\s*([\w$.]+)\s+is not defined/i)
+      || msg.match(/^([\w$.]+)\s+is not defined/i);   // Chrome 有时只给后半句
+    if (!hit) return head + msg;
+    const name = hit[1];
+    const ext = (S.lintMap[v]?.items || []).find((x) => x.code === 'external-resource');
+    if (ext) {
+      const latest = latestVer();
+      return `${head}${name} 没加载出来：这一版引的是外网脚本，被预览环境拦掉了。`
+        + (latest > v ? `最新版 V${latest} 已改用内置运行时，点右边「看 V${latest}」即可。` : '建议按检查结果改成本地地址。');
+    }
+    return `${head}${name} 没有定义——脚本可能没加载成功，或者变量名写漏了。可以点「按检查结果修」让 Agent 定位。`;
+  }
+
+  function renderErr() {
+    if (!S.lastError) { $('errBar').hidden = true; renderLint(); return; }
+    $('errText').textContent = explainError(S.lastError);
+    $('errBar').hidden = false;
+    $('lintBar').hidden = true;
+    // 有静态检查结果时，按钮回灌检查清单（比原始报错更可执行）
+    const box = S.lintMap[S.version];
+    // 这一版是外链被拦、且已经有更新的版本：只给一个「看 Vn」的按钮，别把红条挤满
+    const latest = latestVer();
+    const stale = latest > (S.version || 0)
+      && (box?.items || []).some((x) => x.code === 'external-resource');
+    const jump = $('jumpBtn');
+    jump.hidden = !stale;
+    $('fixBtn').hidden = stale;
+    if (stale) {
+      jump.textContent = `看V${latest}`;
+      jump.onclick = () => switchVersion(latest);
+    } else {
+      $('fixBtn').textContent = box?.prompt ? '按检查结果修' : '让 AI 修这个错';
+    }
   }
 
   // ---------- 预览探针消息 ----------
@@ -712,8 +790,9 @@
       const msg = String(d.msg || '').trim();
       if (!msg || msg === 'undefined' || msg === 'error') return;   // 资源类空错误不值得打扰用户
       S.lastError = msg;
-      $('errBar').hidden = false;
-      $('errText').textContent = msg;
+      renderErr();
+      // 检查结果还没回来时先补一次，好把「缺框架」翻译成「这一版引了外网被拦」
+      if (!S.lintMap[S.version]) loadLint(S.sid, S.version).then(() => { if (S.lastError) renderErr(); });
     }
   });
 
@@ -841,7 +920,10 @@
     $('midSub').textContent = `${S.turns.length} 轮 · v${d.meta.versions || 0}`;
     renderRecent(); renderThread(); renderRight(); renderStepper();
     const last = [...S.turns].reverse().find((t) => t.version);
-    if (last) setPreview(sid, last.version);
+    // ?v=2 直接打开某一版（分享/排查用，不用手点下拉）
+    const qv = Number(new URLSearchParams(location.search).get('v') || 0);
+    const want = qv && S.turns.some((t) => t.version === qv) ? qv : (last ? last.version : 0);
+    if (want) setPreview(sid, want);
     else {
       $('frameMask').classList.remove('hide');
       $('maskSpinner').hidden = true;
@@ -851,7 +933,8 @@
     connect(sid);
     loadPublish();
     const box = $('thread');
-    requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; });
+    // 一轮 rAF 时高度还没定（字体/卡片），挪到下一拍再对齐底部
+    requestAnimationFrame(() => setTimeout(() => { box.scrollTop = box.scrollHeight; }, 60));
     if (!silent) $('promptInput').focus();
   }
 
@@ -1122,7 +1205,9 @@
   };
   $('fixBtn').onclick = () => {
     if (!S.lastError) return;
-    send(`页面运行时报错：\n${S.lastError}\n请定位原因并修复。`);
+    const box = S.lintMap[S.version];
+    // 检查清单能说清问题（比如引了外链）就回灌清单，否则回灌原始报错
+    send(box?.prompt || `页面运行时报错：\n${S.lastError}\n请定位原因并修复。`);
     $('errBar').hidden = true;
   };
 
