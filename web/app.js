@@ -63,7 +63,8 @@
     box.innerHTML = S.sessions.map((s) => `
       <div class="recent-item ${s.id === S.sid ? 'active' : ''}" data-sid="${s.id}"
            title="${esc(s.title || '新会话')}${s.turns ? ' · ' + s.turns + ' 轮' : ''}">
-        <div class="rt"><b>${esc(s.title || '新会话')}</b>${s.versions ? `<span class="vtag">v${s.versions}</span>` : ''}</div>
+        <div class="rt"><b>${esc(s.title || '新会话')}</b>${s.versions ? `<span class="vtag">v${s.versions}</span>` : ''}<button
+          class="rt-del" data-del="${s.id}" title="删除这个会话" aria-label="删除">×</button></div>
       </div>`).join('');
   }
 
@@ -1169,10 +1170,53 @@
   });
 
   $('recentList').onclick = (e) => {
+    const del = e.target.closest('.rt-del');
+    if (del) {
+      e.stopPropagation();
+      armDelete(del);
+      return;
+    }
     const it = e.target.closest('.recent-item');
     if (!it) return;
     location.hash = `#/s/${it.dataset.sid}`;
   };
+
+  // 删除要两步：第一次点变成「删?」，3 秒内再点才真删，避免手滑
+  let delArmTimer = null;
+  function armDelete(btn) {
+    if (btn.dataset.armed === '1') {
+      removeSession(btn.dataset.del, btn);
+      return;
+    }
+    document.querySelectorAll('.rt-del[data-armed="1"]').forEach((b) => {
+      b.dataset.armed = '0'; b.textContent = '×'; b.classList.remove('armed');
+    });
+    btn.dataset.armed = '1';
+    btn.textContent = '删?';
+    btn.classList.add('armed');
+    clearTimeout(delArmTimer);
+    delArmTimer = setTimeout(() => {
+      btn.dataset.armed = '0'; btn.textContent = '×'; btn.classList.remove('armed');
+    }, 3000);
+  }
+
+  async function removeSession(sid, btn) {
+    try {
+      await api(`/api/sessions/${sid}`, { method: 'DELETE' });
+    } catch (err) {
+      btn.textContent = '失败';
+      btn.classList.add('armed');
+      setTimeout(() => { btn.textContent = '×'; btn.classList.remove('armed'); }, 1800);
+      return;
+    }
+    if (S.sid === sid) {                 // 删的是当前打开的这个，退回首页
+      S.sid = null;
+      S.turns = [];
+      if (S.es) { S.es.close(); S.es = null; }
+      location.hash = '#/';
+    }
+    await loadSessions();
+  }
 
   $('thread').onclick = async (e) => {
     const preset = e.target.closest('[data-preset]');
