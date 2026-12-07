@@ -4,6 +4,7 @@
 """
 
 import re
+import threading
 import time
 import traceback
 
@@ -238,6 +239,8 @@ def run_turn(sid: str, n: int, prompt: str, emit, attachments: list[dict] | None
         emit(evt)
 
     def stage(name: str, state: str, **extra):
+        if state == "start":
+            hb["stage"] = name
         rec = turn.setdefault("stages", {}).setdefault(name, {})
         rec[state] = round(time.time() - t0, 2)
         if extra.get("text"):
@@ -251,6 +254,20 @@ def run_turn(sid: str, n: int, prompt: str, emit, attachments: list[dict] | None
               "elapsed": round(time.time() - t0, 2), **extra})
 
     emit2({"type": "turn", "turn": n, "state": "start", "prompt": prompt})
+
+    # 全程心跳：模型一次要吐十几 KB 代码，中间几十秒一个事件都没有，前端看起来就是卡死
+    hb = {"stage": "analyze"}
+    stop_beat = threading.Event()
+
+    def _beat() -> None:
+        while not stop_beat.wait(1.5):
+            cur = hb["stage"]
+            started = (turn.get("stages", {}).get(cur) or {}).get("start") or 0
+            emit2({"type": "beat", "turn": n, "stage": cur,
+                   "elapsed": round(time.time() - t0, 2),
+                   "stage_elapsed": round(time.time() - t0 - started, 1)})
+
+    threading.Thread(target=_beat, daemon=True, name=f"beat-{sid}-{n}").start()
 
     try:
         # ---- 阶段 1：需求分析 + 方案规划（同一调用，两次事件）----
@@ -359,3 +376,6 @@ def run_turn(sid: str, n: int, prompt: str, emit, attachments: list[dict] | None
         emit2({"type": "error", "turn": n, "message": f"{type(e).__name__}: {e}", "trace": tb})
         emit2({"type": "turn", "turn": n, "state": "failed",
               "elapsed": round(time.time() - t0, 2)})
+
+    finally:
+        stop_beat.set()

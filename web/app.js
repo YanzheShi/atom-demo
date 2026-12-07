@@ -147,7 +147,7 @@
     return `<div class="tl-row ${running ? 'run' : 'done'}">
       <span class="nm">${STAGE_NAME[key]}</span>
       <span class="tm">${fmtClock(t.startedAt + (ts || 0))}</span>
-      <span class="du">${running ? '进行中…' : fmtDur(dur)}</span>
+      <span class="du">${running ? (st.live != null ? fmtDur(st.live) + '…' : '进行中…') : fmtDur(dur)}</span>
     </div>`;
   }
 
@@ -731,6 +731,12 @@
           errors: evt.errors || 0, headline: evt.headline || '', prompt: evt.prompt || '',
         };
         if (S.version === evt.version) renderLint();
+        break;
+      }
+      case 'beat': {
+        // 模型闷头写代码时的心跳：只刷新当前阶段的耗时，不往对话流里塞东西
+        const st = (t.stages[evt.stage] = t.stages[evt.stage] || {});
+        st.live = evt.stage_elapsed;
         break;
       }
       case 'preview':
