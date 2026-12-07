@@ -118,6 +118,14 @@ def serve(sid: str, v: int, path: str):
     return _serve_file(base, path, sid)
 
 
+@router.get("/p/{sid}/live/{path:path}")
+def serve_live(sid: str, path: str):
+    """正在编辑的工作目录（不是快照）：模型改完刷新就能看到自己的改动，用于截图自查。"""
+    if not store.sdir(sid).exists():
+        raise HTTPException(404, "会话不存在")
+    return _serve_file(store.app_dir(sid), path, sid)
+
+
 @router.get("/s/{slug}/{path:path}")
 def serve_published(slug: str, path: str, request: Request):
     if not SLUG_RE.match(slug):

@@ -196,6 +196,24 @@ class Timeline:
         return self.items[-(n or self.MAX_ITEMS):]
 
 
+def _preview_hint(sid: str) -> str:
+    """改版轮把上一版的真实预览地址写进任务：模型能截图自查，而不是靠猜。"""
+    try:
+        cur = int((store.get_meta(sid) or {}).get("versions", 0))
+    except Exception:
+        cur = 0
+    if not cur:
+        return ""
+    base = config.PREVIEW_BASE or f"http://127.0.0.1:{config.MAIN_PORT}"
+    return (
+        f"\n\n## 页面预览地址（自查用）\n"
+        f"- 你**正在改**的工作目录：{base}/p/{sid}/live/index.html —— 改完刷新就是最新状态，适合边改边看\n"
+        f"- 用户当前看到的上一版：{base}/p/{sid}/v{cur}/index.html\n"
+        f"想确认自己改对了，就 `shot_web` 截 live 地址、再用 `view_image` 看一眼：整页只有底色说明 JS 挂了。\n"
+        f"不要用 file:// 截本地文件——页面里的 `/assets/xxx.js` 是绝对路径，file:// 下必然 404，截出来只会是空白。\n"
+    )
+
+
 def run_turn(sid: str, n: int, prompt: str, emit, attachments: list[dict] | None = None) -> None:
     attachments = attachments or []
     t0 = time.time()
@@ -257,6 +275,8 @@ def run_turn(sid: str, n: int, prompt: str, emit, attachments: list[dict] | None
         task = build_task_prompt(sid, n, prompt, has_site, attachments, ref)
         # 把"能用的运行时"直接写进提示词：模型不知道边界，就会偷偷换成原生实现
         task = task + runtime.prompt_block()
+        # 改版轮告诉模型上一版的真实预览地址：它能截图自查，而不是靠猜
+        task = task + _preview_hint(sid)
         hio = SseHumanIO(emit2, turn_no=n)
         res = engine.get().run_skill(
             engine.DEFAULT_SKILL, task,
